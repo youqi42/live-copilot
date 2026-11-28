@@ -1,0 +1,110 @@
+// Typed messages between page (MAIN world) -> bridge (ISOLATED) -> service worker -> side panel.
+// The page half sends raw, serializable data. Normalizing happens in the worker.
+
+import type { AdapterHealth, ChatMessage, LiveStats, Product, ActivityEvent } from '../adapters/types';
+
+export const PAGE_SOURCE = 'live-copilot/page';
+export const BRIDGE_SOURCE = 'live-copilot/bridge';
+export const PROTOCOL_VERSION = 1;
+
+/** Raw chat message as read from React state. Only the fields we keep. */
+export interface RawChatMessage {
+  id: string;
+  userId: string;
+  nickName: string;
+  username?: string;
+  comment: string;
+  createTime: number;
+  type?: string | number;
+  /** Every string found inside `badges`, flattened (labels like 常客). */
+  badgeStrings: string[];
+  /** Host flag if the platform data exposes one directly. */
+  hostHint?: boolean;
+}
+
+export interface RawActivityItem {
+  id: string;
+  text: string;
+  userId?: string;
+  nickName?: string;
+  createTime?: number;
+}
+
+export interface RawProduct {
+  key: string;
+  text: string;
+  hasUnpin: boolean;
+}
+
+export interface PageHealth {
+  chatReader: { ok: boolean; detail: string };
+  activityReader: { ok: boolean; detail: string };
+  statsReader: { ok: boolean; detail: string };
+  productsReader: { ok: boolean; detail: string };
+  netHook: { ok: boolean; detail: string };
+}
+
+/** Context captured passively from the page's own requests. Never sent anywhere but the worker. */
+export interface CapturedContext {
+  roomId?: string;
+  appId?: number | string;
+  ecStreamerKey?: string;
+  /** Query params the page sends on streamer_desktop calls (aid, locale, ...). */
+  commonQuery?: Record<string, string>;
+  /** Paths of streamer_desktop endpoints seen, with method and body keys. For finding unmute/list APIs. */
+  endpoints: { method: string; path: string; bodyKeys: string[]; count: number; lastAt: number }[];
+}
+
+export type PageToWorker =
+  | { kind: 'hello'; url: string; at: number }
+  | {
+      kind: 'tick';
+      at: number;
+      url: string;
+      /** Messages not sent before (by id). On re-attach, the whole array is resent. */
+      newMessages: RawChatMessage[];
+      historySize: number;
+      newActivity: RawActivityItem[];
+      statsText: string | null;
+      products: RawProduct[] | null;
+      health: PageHealth;
+      reattached?: string;
+    }
+  | { kind: 'context'; context: CapturedContext };
+
+export interface PageEnvelope {
+  source: typeof PAGE_SOURCE;
+  v: number;
+  msg: PageToWorker;
+}
+
+export function isPageEnvelope(x: unknown): x is PageEnvelope {
+  if (!x || typeof x !== 'object') return false;
+  const e = x as Record<string, unknown>;
+  if (e.source !== PAGE_SOURCE || e.v !== PROTOCOL_VERSION) return false;
+  const m = e.msg as Record<string, unknown> | undefined;
+  return !!m && typeof m === 'object' && (m.kind === 'hello' || m.kind === 'tick' || m.kind === 'context');
+}
+
+/** State the worker pushes to the side panel. */
+export interface PanelState {
+  connected: boolean;
+  tabId: number | null;
+  url: string | null;
+  lastTickAt: number | null;
+  roomId: string | null;
+  historySize: number;
+  messageCount: number;
+  messages: ChatMessage[];
+  activity: ActivityEvent[];
+  stats: LiveStats | null;
+  products: Product[];
+  health: AdapterHealth;
+  context: { haveRoomId: boolean; haveAppId: boolean; haveStreamerKey: boolean; endpoints: CapturedContext['endpoints'] };
+  reattachCount: number;
+  lastReattach: string | null;
+}
+
+export type PanelToWorker = { kind: 'get-state' } | { kind: 'export-session' } | { kind: 'wipe-session' };
+
+export type WorkerToPanel = { kind: 'state'; state: PanelState } | { kind: 'export'; json: string };

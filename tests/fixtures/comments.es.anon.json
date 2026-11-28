@@ -1,0 +1,16 @@
+[
+  {"id":"c01","userId":"u01","nickName":"Viewer 01","comment":"¡Las mejores ofertas ya están aquí!","createTime":1764300000000,"badgeStrings":[]},
+  {"id":"c02","userId":"u02","nickName":"Lupita 🐍","comment":"ya compré 2, me salió en $22.96","createTime":1764300002000,"badgeStrings":["直播客户","常客"]},
+  {"id":"c03","userId":"u03","nickName":"xx","comment":"estafadores no compren","createTime":1764300003000,"badgeStrings":[]},
+  {"id":"c04","userId":"u04","nickName":"Viewer 04","comment":"¡Las mejores ofertas ya están aquí!","createTime":1764300004000,"badgeStrings":[]},
+  {"id":"c05","userId":"u05","nickName":"Ana","comment":"cuando vuelve el de fresa??","createTime":1764300005000,"badgeStrings":["直播客户"]},
+  {"id":"c06","userId":"u06","nickName":"Mari","comment":"como se toma? antes o despues de comer","createTime":1764300006000,"badgeStrings":["购物车中的商品"]},
+  {"id":"c07","userId":"u07","nickName":"G","comment":"GASSSSSS 🤡🤡","createTime":1764300007000,"badgeStrings":[]},
+  {"id":"c08","userId":"u08","nickName":"Viewer 08","comment":"vieja ridícula","createTime":1764300008000,"badgeStrings":[]},
+  {"id":"c09","userId":"u09","nickName":"Viewer 09","comment":"no se oye nada","createTime":1764300009000,"badgeStrings":[]},
+  {"id":"c10","userId":"u10","nickName":"Viewer 10","comment":"no me deja comprar, cupón no sirve","createTime":1764300010000,"badgeStrings":["购物车中的商品"]},
+  {"id":"c11","userId":"u11","nickName":"Viewer 11","comment":"ofertón!! ya compré","createTime":1764300011000,"badgeStrings":["直播客户"]},
+  {"id":"c12","userId":"u12","nickName":"Viewer 12","comment":"no hay nadie 🐀","createTime":1764300012000,"badgeStrings":[]},
+  {"id":"c13","userId":"h01","nickName":"Daisy Cabral","comment":"@Ana sí mañana vuelve","createTime":1764300013000,"badgeStrings":["Host"]},
+  {"id":"c14","userId":"u14","nickName":"Viewer 14","comment":"¡Las mejores ofertas ya están aquí!","createTime":1764300014000,"badgeStrings":[]}
+]
