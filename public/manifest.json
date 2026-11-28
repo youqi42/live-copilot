@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "LIVE Copilot",
+  "version": "0.1.0",
+  "description": "Real-time moderation and insights for livestream shopping. Starts with TikTok Shop LIVE Manager.",
+  "minimum_chrome_version": "116",
+  "permissions": ["sidePanel", "storage"],
+  "host_permissions": ["https://shop.tiktok.com/*"],
+  "background": { "service_worker": "service-worker.js", "type": "module" },
+  "action": { "default_title": "Open LIVE Copilot" },
+  "side_panel": { "default_path": "sidepanel.html" },
+  "content_scripts": [
+    {
+      "matches": ["https://shop.tiktok.com/streamer/*"],
+      "js": ["page.js"],
+      "world": "MAIN",
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
+      "matches": ["https://shop.tiktok.com/streamer/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ]
+}

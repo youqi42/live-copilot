@@ -1,0 +1,199 @@
+<!doctype html>
+<!--
+  Mock TikTok LIVE Manager page for adapter tests. It fakes just enough of the real page:
+  - two Arco virtual lists (chat + activity) that only render a few rows
+  - a fake React fiber chain on each row: ~8 levels up, memoizedProps.data holds the
+    full message history as React-element-like objects with props.message
+  - a parent fiber with actionHandler (the extension must never call it)
+  - the analytics panel text, a Suggestion line and product cards
+  - a streamer_desktop request carrying room_id, so the net hook can capture it
+  window.mock exposes controls for tests: addMessage, relayout, actionHandlerCalls.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>TikTok Shop Streamer Desktop (mock)</title>
+    <style>
+      body { font-family: sans-serif; display: grid; grid-template-columns: 320px 1fr 360px; gap: 12px; margin: 0; height: 100vh; }
+      .col { overflow: hidden; border: 1px solid #ddd; padding: 8px; }
+      .arco-list-content.arco-list-virtual { height: 420px; overflow: hidden; }
+      .row { padding: 4px 0; border-bottom: 1px solid #eee; font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <div class="col" id="left">
+      <h3>Products</h3>
+      <div id="products"></div>
+    </div>
+    <div class="col" id="middle">
+      <div id="analytics">
+        <div><div>Attributed GMV</div><div>$1,234.56</div></div>
+        <div><div>Attributed items sold</div><div>87</div></div>
+        <div><div>Current viewers</div><div>412</div></div>
+        <div><div>Avg. viewing duration</div><div>1m 12s</div></div>
+        <div><div>Product clicks</div><div>1.2K</div></div>
+        <div><div>Tap-through rate</div><div>6.4%</div></div>
+      </div>
+      <div class="tip"><span>Suggestion: Pin product No. 1 to increase sales!</span></div>
+      <h3>Activity</h3>
+      <div id="activity-host"></div>
+      <div id="engagement-host"></div>
+    </div>
+    <div class="col" id="right">
+      <h3>Comments</h3>
+      <div id="chat-host"></div>
+    </div>
+    <script>
+      (function () {
+        const FIBER_KEY = '__reactFiber$mock' + Math.random().toString(36).slice(2, 8);
+        const now = Date.now();
+        // Real message ids are unique across reloads; mimic that so dedupe is tested honestly.
+        let seq = Math.floor(Math.random() * 1e6) * 1000;
+        const actionHandlerCalls = [];
+
+        // Anonymized examples from the 2026-11-27 Black Friday LIVE (IDs and names replaced).
+        const seed = [
+          ['u101', 'buyer_ana', 'Ana', 'cuando vuelve el de fresa??', ['直播客户']],
+          ['u102', 'lupita_22', 'Lupita 🐍', 'ya compré 2, me salió en $22.96', ['直播客户', '常客']],
+          ['u103', 'troll_x', 'xx', 'estafadores no compren', []],
+          ['u104', 'v104', 'Viewer 104', '¡Las mejores ofertas ya están aquí!', []],
+          ['u105', 'v105', 'Viewer 105', '¡Las mejores ofertas ya están aquí!', []],
+          ['u106', 'mari_s', 'Mari', 'como se toma? antes o despues de comer', ['购物车中的商品']],
+          ['u107', 'gass', 'G', 'GASSSSSS 🤡🤡', []],
+          ['u900', 'daisy_host', 'Daisy Cabral', '@buyer_ana yes mañana vuelve', ['Host']],
+          ['u108', 'v108', 'Viewer 108', 'no se oye nada', []],
+          ['u109', 'v109', 'Viewer 109', 'no me deja comprar, cupón no sirve', ['购物车中的商品']],
+        ];
+        // Real badge shapes, captured 2026-11-28.
+        const BADGES = {
+          '购物车中的商品': { type: 1, text: '购物车中的商品', tooltipText: '购物车中的商品：9, 1 号和其他 2 件商品已在你的商品列表中' },
+          '直播客户': { type: 2, text: '直播客户', tooltipText: '购买过你的商品。' },
+          '常客': { type: 3, text: '常客', tooltipText: '已购买 4 次' },
+          '粉丝': { type: 5, text: '粉丝', tooltipText: '已关注 445 天' },
+        };
+        const history = seed.map(([uid, username, nick, text, badges], i) => msg(uid, username, nick, text, badges, now - (seed.length - i) * 4000));
+
+        function msg(userId, username, nickName, comment, badgeLabels, t) {
+          seq++;
+          return {
+            $$typeof: 'react.element',
+            key: 'm' + seq,
+            props: {
+              message: {
+                id: '73' + String(seq).padStart(12, '0'),
+                userId,
+                user_id: userId,
+                nickName,
+                username,
+                comment,
+                createTime: t,
+                badges: badgeLabels.map((l) => BADGES[l] || { type: 9, text: l }),
+                type: 'chat_filter',
+                raw_im_message: { big: 'x'.repeat(50) },
+                content_filter_related: {},
+              },
+            },
+          };
+        }
+
+        // Feed items, real shapes captured 2026-11-28.
+        const feedItem = (id, type, userId, nickName, productIndex, productTitle, extra) => ({
+          props: { index: 0, hostId: undefined, item: { id, type, userId, nickName, username: nickName, createTime: String(now - 5000), receiveTimestamp: now, productIndex, productTitle, ...(extra || {}) } },
+        });
+        const orders = [
+          feedItem('o1', 'order_filter', 'u101', 'Ana', 1, 'Gomitas de Colágeno Fresa', { productPrice: '$22.96', orderCreateTime: String(now - 6000) }),
+          feedItem('o2', 'order_filter', 'u102', 'Lupita 🐍', 1, 'Gomitas de Colágeno Fresa', { productPrice: '$22.96' }),
+        ];
+        const engagement = [
+          feedItem('e1', 'add_to_cart_filter', 'u106', 'Mari', 9, 'Té Detox Limón 30 sobres', { isAggregated: false, aggregatedCount: 0 }),
+          feedItem('e2', 'open_product_detail_page_filter', 'u108', 'Viewer 108', 9, 'Té Detox Limón 30 sobres', { isAggregated: true, aggregatedCount: 3 }),
+        ];
+
+        // Build a fiber chain: row -> ... (7 levels) -> list component (data) -> panel (actionHandler)
+        function attachFiber(rowEl, dataRef) {
+          const panel = { return: null, memoizedProps: { actionHandler: (a, m) => actionHandlerCalls.push([a, m && m.id]) } };
+          const list = { return: panel, memoizedProps: { get data() { return dataRef(); }, itemHeight: 40 } };
+          let f = list;
+          for (let i = 0; i < 7; i++) f = { return: f, memoizedProps: { className: 'level' + i, children: null } };
+          rowEl[FIBER_KEY] = f;
+        }
+
+        function renderList(hostId, getItems, rowText, attach) {
+          const host = document.getElementById(hostId);
+          host.innerHTML = '';
+          const list = document.createElement('div');
+          list.className = 'arco-list-content arco-list-virtual';
+          host.appendChild(list);
+          const draw = () => {
+            list.innerHTML = '';
+            // Virtual list: only the last 6 rows exist in the DOM.
+            for (const item of getItems().slice(-6)) {
+              const row = document.createElement('div');
+              row.className = 'row';
+              row.textContent = rowText(item);
+              list.appendChild(row);
+            }
+            // Real page: the data array sits ~2 fiber levels above the list element itself.
+            list[FIBER_KEY] = { return: { return: null, memoizedProps: { get data() { return getItems(); }, itemHeight: 40 } }, memoizedProps: { className: 'arco-list-content' } };
+            for (const row of list.children) attachFiber(row, getItems);
+          };
+          draw();
+          return draw;
+        }
+
+        let drawChat = renderList('chat-host', () => history, (m) => m.props.message.nickName + ' ' + m.props.message.comment);
+        renderList('activity-host', () => orders, (a) => `${a.props.item.nickName} made a purchase  No.${a.props.item.productIndex}|${a.props.item.productPrice}`);
+        renderList('engagement-host', () => engagement, (a) => `${a.props.item.nickName} added a product to cart  No.${a.props.item.productIndex}`);
+
+        // Product list: cards in the DOM (only some rendered) + full list in React state (prop `items`).
+        const productItems = [
+          { id: 'pin', type: 'product-card', index: -1, data: { kind: 'product', index: -1, product: { product_id: 'P1', title: 'Gomitas de Colágeno Fresa', format_available_price: '$19.99', format_origin_price: '$39.99', stock_num: 12, flash_sale: { status: 2, begin_time: String(now - 60000), end_time: String(now + 271000), format_activity_price: '$22.96' } } } },
+          { id: 'P2', type: 'product-card', index: 0, data: { kind: 'product', index: 0, product: { product_id: 'P2', title: 'Té Detox Limón 30 sobres', format_available_price: '$15.39', format_origin_price: '$30.00', stock_num: 62848 } } },
+          { id: 'P3', type: 'product-card', index: 1, data: { kind: 'product', index: 1, product: { product_id: 'P3', title: 'Colágeno en Polvo 500g', format_available_price: '$29.90', stock_num: 940 } } },
+          { id: 'loading', type: 'page-loading' },
+        ];
+        const productsEl = document.getElementById('products');
+        productsEl.innerHTML = [
+          ['Gomitas de Colágeno Fresa', 'Ends in 04:31', 'Quantity: 6/10', 'Unpin', '3.7K', '237', '198'],
+          ['Té Detox Limón 30 sobres', 'Extra $5.00 off', 'In stock: 62.8K', 'Pin', '2.6K', '452', '410'],
+        ]
+          .map(
+            ([title, l1, l2, pin, clicks, cart, sold]) =>
+              `<div class="card"><div>${title}</div><div>${l1}</div><div>${l2}</div><button>${pin}</button>` +
+              `<div>Clicks</div><div>${clicks}</div><div>|</div><div>Added to cart</div><div>${cart}</div><div>|</div><div>Attr. items sold</div><div>${sold}</div></div>`,
+          )
+          .join('');
+        // Fiber: button -> ... (6 levels) -> list component with `items`.
+        for (const btn of productsEl.querySelectorAll('button')) {
+          let f = { return: null, memoizedProps: { items: productItems, sortable: true } };
+          for (let i = 0; i < 6; i++) f = { return: f, memoizedProps: { className: 'lvl' + i } };
+          btn[FIBER_KEY] = f;
+        }
+
+        // A streamer_desktop request the net hook should observe (served by the test route).
+        setTimeout(() => {
+          fetch('/api/v1/streamer_desktop/live/room_info?aid=253642&app_name=i18n_ecom_alliance&locale=en&room_id=7444000000000000001', {
+            method: 'POST',
+            body: JSON.stringify({ meta: { room_id: '7444000000000000001', app_id: 8311, ec_streamer_key: 'mock-key' } }),
+          }).catch(() => {});
+        }, 300);
+
+        window.mock = {
+          addMessage(userId, nick, text, badges) {
+            history.push(msg(userId, userId, nick, text, badges || [], Date.now()));
+            if (history.length > 250) history.shift();
+            drawChat();
+          },
+          relayout() {
+            // Move chat to the middle column and recreate the list node (like a layout switch).
+            const host = document.getElementById('chat-host');
+            document.getElementById('middle').appendChild(host);
+            drawChat = renderList('chat-host', () => history, (m) => m.props.message.nickName + ' ' + m.props.message.comment);
+          },
+          actionHandlerCalls,
+          historySize: () => history.length,
+        };
+      })();
+    </script>
+  </body>
+</html>
