@@ -19,34 +19,68 @@ function textOf(el: Element): string {
 
 export interface ListPick {
   chat: Element | null;
-  activity: Element | null;
+  /** Purchases feed ("made a purchase"). */
+  orders: Element | null;
+  /** Add-to-cart, product views, follows feed. */
+  engagement: Element | null;
   count: number;
 }
 
-/** Find the chat list (largest virtual list without purchase text) and the activity list. */
+/** First array under memoizedProps.data within a few fiber levels of the list element. */
+export function listData(list: Element): unknown[] | null {
+  let f = getFiber(list);
+  for (let d = 0; f && d < 6; d++, f = f.return) {
+    const data = f.memoizedProps?.data;
+    if (Array.isArray(data)) return data;
+  }
+  return null;
+}
+
+type ListKind = 'chat' | 'orders' | 'engagement' | 'unknown';
+
+/** Classify a virtual list by the shape of its React data, falling back to its text. Verified 2026-11-28. */
+export function classifyList(el: Element): ListKind {
+  const data = listData(el);
+  const sample = data?.find((x) => x && typeof x === 'object') as { props?: Record<string, unknown> } | undefined;
+  const props = sample?.props;
+  if (props?.message && typeof props.message === 'object') return 'chat';
+  const item = props?.item as Record<string, unknown> | undefined;
+  if (item && typeof item === 'object') {
+    const t = String(item.type ?? '');
+    if (TIKTOK.feedTypes.orders.some((x) => t.startsWith(x))) return 'orders';
+    return 'engagement';
+  }
+  const t = textOf(el).toLowerCase();
+  if (TIKTOK.activityMarkers.some((m) => t.includes(m))) return 'orders';
+  if (TIKTOK.engagementMarkers.some((m) => t.includes(m))) return 'engagement';
+  return 'unknown';
+}
+
+/** Find the chat list, the purchases feed and the engagement feed, wherever the layout put them. */
 export function findLists(doc: Document): ListPick {
   const lists = Array.from(doc.querySelectorAll(TIKTOK.virtualList)).filter(
-    // Prefer the innermost match when both selectors hit nested nodes.
-    (el, _i, all) => !all.some((o) => o !== el && el.contains(o)),
+    // Prefer the outermost match when both selectors hit nested nodes.
+    (el, _i, all) => !all.some((o) => o !== el && o.contains(el)),
   );
-  let chat: Element | null = null;
+  const pick: ListPick = { chat: null, orders: null, engagement: null, count: lists.length };
   let chatSize = -1;
-  let activity: Element | null = null;
+  const unknown: Element[] = [];
   for (const el of lists) {
-    const t = textOf(el).toLowerCase();
-    const isActivity = TIKTOK.activityMarkers.some((m) => t.includes(m));
-    const r = el.getBoundingClientRect();
-    const size = r.width * r.height || el.childElementCount;
-    if (isActivity) {
-      if (!activity) activity = el;
-      continue;
-    }
-    if (size > chatSize) {
-      chat = el;
-      chatSize = size;
-    }
+    const kind = classifyList(el);
+    if (kind === 'orders') pick.orders ??= el;
+    else if (kind === 'engagement') pick.engagement ??= el;
+    else if (kind === 'chat') {
+      const r = el.getBoundingClientRect();
+      const size = r.width * r.height || el.childElementCount;
+      if (size > chatSize) {
+        pick.chat = el;
+        chatSize = size;
+      }
+    } else unknown.push(el);
   }
-  return { chat, activity, count: lists.length };
+  // No React data yet (still loading): fall back to the largest unclassified list for chat.
+  if (!pick.chat && unknown.length) pick.chat = unknown[0]!;
+  return pick;
 }
 
 export interface DataArrayHit {
@@ -108,6 +142,11 @@ export function toRawChat(item: unknown): RawChatMessage | null {
   const comment = str(m.comment) ?? str(m.content) ?? '';
   const createTime = Number(m.createTime ?? m.create_time ?? 0);
   const badgeStrings = flattenStrings(m.badges);
+  const badges = Array.isArray(m.badges)
+    ? (m.badges as Record<string, unknown>[])
+        .filter((b) => b && typeof b === 'object' && typeof b.text === 'string')
+        .map((b) => ({ type: typeof b.type === 'number' ? b.type : undefined, text: String(b.text), tooltip: typeof b.tooltipText === 'string' ? b.tooltipText.slice(0, 200) : undefined }))
+    : undefined;
   const user = (m.user ?? {}) as Record<string, unknown>;
   const hostHint =
     m.isHost === true || m.is_host === true || m.isAnchor === true || user.isAnchor === true || undefined;
@@ -117,31 +156,42 @@ export function toRawChat(item: unknown): RawChatMessage | null {
     nickName: str(m.nickName) ?? str(m.nickname) ?? str(user.nickname) ?? '',
     username: str(m.username) ?? str(m.uniqueId) ?? str(user.username),
     comment,
-    createTime: createTime < 1e12 ? createTime * 1000 : createTime,
+    createTime: createTime > 0 && createTime < 1e12 ? createTime * 1000 : createTime,
     type: m.type as string | number | undefined,
     badgeStrings,
+    badges,
     hostHint,
   };
 }
 
-/** Activity items: accept anything with an id-ish field; text comes from the element tree or the message. */
-export const isActivityItem = (item: unknown): boolean => {
-  if (!item || typeof item !== 'object') return false;
-  const props = (item as { props?: Record<string, unknown> }).props ?? (item as Record<string, unknown>);
-  return props != null && typeof props === 'object' && Object.keys(props).length > 0;
+/** Feed items (purchases, add-to-cart, views): React elements with props.item. */
+export const isFeedItem = (item: unknown): boolean => {
+  const props = (item as { props?: Record<string, unknown> } | null)?.props;
+  return !!props && typeof props.item === 'object' && props.item !== null;
 };
 
-export function toRawActivity(item: unknown, i: number): RawActivityItem | null {
-  const m = messageOf(item) ?? ((item as { props?: Record<string, unknown> }).props ?? null);
-  if (!m) return null;
-  const texts = flattenStrings(m).filter((s) => s.length > 1);
-  const id = str(m.id) ?? str((item as { key?: unknown }).key) ?? `idx-${i}-${texts.join('|').slice(0, 40)}`;
+export function toRawActivity(item: unknown, i: number, feed: RawActivityItem['feed']): RawActivityItem | null {
+  const it = (item as { props?: { item?: Record<string, unknown> } }).props?.item;
+  if (!it) return null;
+  const num = (v: unknown) => (v == null || v === '' ? undefined : Number(v));
+  const nick = str(it.nickName) ?? str(it.nickname);
+  const type = str(it.type);
+  const pIdx = num(it.productIndex);
+  const price = str(it.productPrice);
+  const ct = num(it.createTime);
+  const verb = type?.startsWith('order') ? 'made a purchase' : type?.startsWith('add_to_cart') ? 'added to cart' : type?.startsWith('open_product') ? 'is viewing' : type?.replace(/_filter$/, '') ?? '';
   return {
-    id,
-    text: str(m.comment) ?? str(m.content) ?? texts.slice(0, 4).join(' '),
-    userId: str(m.userId) ?? str(m.user_id),
-    nickName: str(m.nickName) ?? str(m.nickname),
-    createTime: m.createTime != null ? Number(m.createTime) : undefined,
+    id: str(it.id) ?? `${feed}-${type}-${str(it.userId)}-${ct ?? i}`,
+    type,
+    text: [nick, verb, pIdx != null ? `No.${pIdx}` : '', price ?? ''].filter(Boolean).join(' '),
+    userId: str(it.userId) ?? str(it.user_id),
+    nickName: nick,
+    createTime: ct,
+    productIndex: pIdx,
+    productTitle: str(it.productTitle),
+    productPrice: price,
+    aggregatedCount: it.isAggregated ? num(it.aggregatedCount) : undefined,
+    feed,
   };
 }
 
@@ -169,34 +219,84 @@ export function findSuggestionText(doc: Document): string | null {
   for (const el of els) {
     if (el.childElementCount > 3) continue;
     const t = textOf(el).trim();
-    if (t.startsWith(TIKTOK.suggestionLabel) && t.length < 200) return t;
+    if (t.startsWith(TIKTOK.suggestionLabel) && t.length < 300) {
+      // "Suggestion\nPin product No. 1 to increase sales!\nPin now" -> keep the advice line only
+      const lines = t.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+      const advice = lines[0]!.length > TIKTOK.suggestionLabel.length + 2 ? lines[0]!.slice(TIKTOK.suggestionLabel.length) : lines[1];
+      return advice ? `${TIKTOK.suggestionLabel}: ${advice.replace(/^[:\s]+/, '')}` : null;
+    }
   }
   return null;
 }
 
-/** Product cards: one card per stock line, widened until the next stock line would join. */
-export function readProducts(doc: Document): RawProduct[] {
-  const all = Array.from(doc.querySelectorAll('div, span, p'));
-  const stockLines = all.filter((el) => {
-    const t = textOf(el);
-    return t.length < 80 && TIKTOK.productStockPattern.test(t) && !Array.from(el.children).some((c) => TIKTOK.productStockPattern.test(textOf(c)));
-  });
-  const cards: Element[] = [];
-  for (const line of stockLines) {
-    let card: Element = line;
-    while (card.parentElement) {
-      const p = card.parentElement;
-      const count = stockLines.filter((s) => p.contains(s)).length;
-      if (count > 1) break;
-      card = p;
-    }
-    if (!cards.includes(card)) cards.push(card);
+const isPinButton = (b: Element) => /^(Pin|Unpin)$/.test(textOf(b).trim());
+
+/** The card around a Pin/Unpin button: widen until the next parent would hold a second button. */
+function cardOf(btn: Element): Element {
+  let card: Element = btn;
+  while (card.parentElement) {
+    const p = card.parentElement;
+    if (Array.from(p.querySelectorAll('button')).filter(isPinButton).length > 1) break;
+    card = p;
   }
-  return cards.map((card, i) => {
-    const text = textOf(card);
-    const hasUnpin = Array.from(card.querySelectorAll('button, span, div')).some(
-      (b) => b.childElementCount === 0 && textOf(b).trim() === TIKTOK.productUnpinText,
-    );
-    return { key: `p${i}`, text: text.slice(0, 1200), hasUnpin };
-  });
+  return card;
+}
+
+/** Products from React state (full loaded list, not only the visible cards), plus visible card text for live stats. */
+export function readProducts(doc: Document): { products: RawProduct[]; source: 'fiber' | 'dom' | 'none' } {
+  const buttons = Array.from(doc.querySelectorAll('button')).filter(isPinButton);
+  const cards = buttons.map((b) => ({ el: cardOf(b), unpin: textOf(b).trim() === TIKTOK.productUnpinText }));
+  const cardText = (title: string) => cards.find((c) => textOf(c.el).includes(title));
+
+  // React state: walk up from a Pin button to a prop `items` holding product cards.
+  let items: Record<string, unknown>[] | null = null;
+  if (buttons[0]) {
+    let f = getFiber(buttons[0]);
+    for (let d = 0; f && d < TIKTOK.productsFiberMaxDepth && !items; d++, f = f.return) {
+      const v = f.memoizedProps?.items;
+      if (Array.isArray(v) && v.some((x) => (x as Record<string, unknown>)?.type === 'product-card')) items = v as Record<string, unknown>[];
+    }
+  }
+  if (items) {
+    const out: RawProduct[] = [];
+    const seen = new Set<string>();
+    for (const it of items) {
+      if (it.type !== 'product-card') continue;
+      const data = it.data as Record<string, unknown> | undefined;
+      const p = data?.product as Record<string, unknown> | undefined;
+      if (!p) continue;
+      const productId = String(p.product_id ?? it.id ?? '');
+      const pinnedSlot = Number(data?.index) === -1; // pinned product is shown again in a top slot
+      const key = productId + (pinnedSlot ? ':pinned' : '');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const title = String(p.title ?? '');
+      const fs = p.flash_sale as Record<string, unknown> | undefined;
+      const card = cardText(title);
+      out.push({
+        key,
+        text: card ? textOf(card.el).slice(0, 800) : '',
+        hasUnpin: pinnedSlot || p.isPined === true || !!card?.unpin,
+        data: {
+          productId,
+          title,
+          price: str(p.format_available_price),
+          originalPrice: str(p.format_origin_price),
+          stock: p.stock_num != null ? Number(p.stock_num) : undefined,
+          pinned: pinnedSlot || p.isPined === true,
+          flashSale: fs
+            ? { status: Number(fs.status), beginTime: Number(fs.begin_time) || undefined, endTime: Number(fs.end_time) || undefined, price: str(fs.format_activity_price) }
+            : undefined,
+        },
+      });
+    }
+    // A pinned product appears twice (pinned slot + its place in the list). Keep one, marked pinned.
+    const pinnedIds = new Set(out.filter((x) => x.key.endsWith(':pinned')).map((x) => x.data!.productId));
+    const merged = out.filter((x) => !(pinnedIds.has(x.data!.productId) && !x.key.endsWith(':pinned')));
+    return { products: merged, source: 'fiber' };
+  }
+  if (cards.length) {
+    return { products: cards.map((c, i) => ({ key: `p${i}`, text: textOf(c.el).slice(0, 1200), hasUnpin: c.unpin })), source: 'dom' };
+  }
+  return { products: [], source: 'none' };
 }

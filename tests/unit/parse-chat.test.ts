@@ -66,3 +66,30 @@ describe('anonymized Black Friday sample', () => {
     expect(snake?.badges).toContain('bought_this_live');
   });
 });
+
+describe('structured badges (real shapes, 2026-11-28)', () => {
+  it('reads cart product numbers, purchase count and follower', () => {
+    const m = toChatMessage(
+      raw({
+        badgeStrings: ['购物车中的商品', '常客', '直播客户', '粉丝'],
+        badges: [
+          { type: 1, text: '购物车中的商品', tooltip: '购物车中的商品：9, 75, 11 号和其他 2 件商品已在你的商品列表中' },
+          { type: 3, text: '常客', tooltip: '已购买 2 次' },
+          { type: 2, text: '直播客户', tooltip: '购买过你的商品。' },
+          { type: 5, text: '粉丝', tooltip: '已关注 445 天' },
+        ],
+      }),
+      createPresetDetector(),
+    );
+    expect(m.cartProductNos).toEqual([9, 75, 11]);
+    expect(m.cartMoreCount).toBe(2);
+    expect(m.purchaseCount).toBe(2);
+    expect(m.isFollower).toBe(true);
+    expect(m.badges.sort()).toEqual(['bought_this_live', 'in_cart', 'regular']);
+  });
+  it('handles a single cart item with no "others"', () => {
+    const m = toChatMessage(raw({ badges: [{ type: 1, text: '购物车中的商品', tooltip: '购物车中的商品：14 号商品已在你的商品列表中' }] }), createPresetDetector());
+    expect(m.cartProductNos).toEqual([14]);
+    expect(m.cartMoreCount).toBeUndefined();
+  });
+});

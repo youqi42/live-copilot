@@ -62,7 +62,7 @@ await step('reads full history from the fiber, not just visible rows', async () 
 await step('hides preset comments by default and badges buyers', async () => {
   const t = await text();
   assert.ok(!t.includes('¡Las mejores ofertas'), 'preset shown');
-  assert.ok(t.includes('Bought'), 'buyer badge missing');
+  assert.ok(t.includes('Customer') && t.includes('Cart: No.9, No.1 +2') && t.includes('Bought 4x'), 'buyer badges missing');
   assert.ok(t.includes('Host'), 'host tag missing');
 });
 await step('reads stats and suggestion by label', async () => {
@@ -86,11 +86,21 @@ await step('re-attaches after a full page reload', async () => {
   await page.evaluate(() => window.mock.addMessage('u557', 'Tras', 'tras recargar', []));
   await waitFor(async () => (await text()).includes('tras recargar'));
 });
+await step('reads purchases and cart events with product numbers', async () => {
+  await panel.getByRole('button', { name: 'Health' }).click();
+  await waitFor(async () => (await text()).includes('purchases-reader') && (await text()).includes('cart-views-reader'));
+  const t = await text();
+  assert.ok(/purchases-reader\s*\n?\s*2 events/.test(t), t.slice(0, 900));
+  assert.ok(/cart-views-reader\s*\n?\s*2 events/.test(t), t.slice(0, 900));
+  await panel.getByRole('button', { name: /Chat/ }).click();
+});
 await step('reads products (pinned, low stock, flash sale)', async () => {
   await panel.getByRole('button', { name: /Products/ }).click();
   await waitFor(async () => (await text()).includes('Gomitas'));
   const t = await text();
-  assert.ok(t.includes('Pinned') && t.includes('Low stock: 12'), t.slice(0, 400));
+  assert.ok(t.includes('Pinned'), 'pinned missing: ' + t.slice(0, 400));
+  assert.ok(t.includes('Colágeno en Polvo'), 'product from app state (not rendered as a card) missing');
+  assert.ok(t.includes('Clicks 3700') || t.includes('Clicks 3,700'), 'card stats missing: ' + t.slice(0, 600));
 });
 await step('captures room context passively and reports health', async () => {
   await panel.getByRole('button', { name: 'Health' }).click();

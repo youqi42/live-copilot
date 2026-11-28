@@ -17,32 +17,41 @@ import type {
 import type { CapturedContext, PageHealth, PageToWorker, RawActivityItem } from '../../shared/protocol';
 import { TIKTOK } from './selectors';
 import { createPresetDetector, toChatMessage, type PresetDetector } from './parse-chat';
-import { parseStats } from './parse-stats';
+import { parseNumber, parseStats } from './parse-stats';
 import { parseProduct } from './parse-products';
 import { buildHealth } from './health';
 
 const MAX_MESSAGES = 3000;
 const MAX_ACTIVITY = 500;
 
-export function activityKind(text: string): ActivityEvent['kind'] {
-  const t = text.toLowerCase();
-  if (/purchase|bought|ordered/.test(t)) return 'purchase';
-  if (/follow/.test(t)) return 'follow';
-  if (/gift|sent /.test(t)) return 'gift';
-  if (/joined/.test(t)) return 'join';
-  if (/shared/.test(t)) return 'share';
-  if (/liked/.test(t)) return 'like';
+export function activityKind(raw: RawActivityItem): ActivityEvent['kind'] {
+  const t = (raw.type ?? '').toLowerCase();
+  if (t.startsWith('order') || raw.feed === 'orders') return 'purchase';
+  if (t.startsWith('add_to_cart')) return 'add_to_cart';
+  if (t.startsWith('open_product')) return 'product_view';
+  if (t.startsWith('follow')) return 'follow';
+  if (t.startsWith('request')) return 'request';
+  const x = raw.text.toLowerCase();
+  if (/purchase/.test(x)) return 'purchase';
+  if (/added .*to cart/.test(x)) return 'add_to_cart';
+  if (/viewing/.test(x)) return 'product_view';
+  if (/follow/.test(x)) return 'follow';
   return 'other';
 }
 
 export function toActivity(raw: RawActivityItem): ActivityEvent {
+  const ct = raw.createTime;
   return {
     id: raw.id,
-    kind: activityKind(raw.text),
+    kind: activityKind(raw),
     userId: raw.userId,
     nickname: raw.nickName,
     text: raw.text,
-    createdAt: raw.createTime ? (raw.createTime < 1e12 ? raw.createTime * 1000 : raw.createTime) : Date.now(),
+    createdAt: ct ? (ct < 1e12 ? ct * 1000 : ct) : Date.now(),
+    productNo: raw.productIndex,
+    productTitle: raw.productTitle,
+    amount: raw.productPrice ? parseNumber(raw.productPrice) : undefined,
+    count: raw.aggregatedCount && raw.aggregatedCount > 0 ? raw.aggregatedCount + 1 : undefined,
   };
 }
 
@@ -74,6 +83,9 @@ export class TikTokAdapter implements PlatformAdapter {
   reattachCount = 0;
   lastReattach: string | null = null;
   private presets: PresetDetector = createPresetDetector();
+  /** Product title -> "No." shown to viewers, learned from purchase and cart events. */
+  private noByTitle = new Map<string, number>();
+  private lastRawProducts: import('../../shared/protocol').RawProduct[] = [];
   private listeners = new Set<(e: AdapterEvent) => void>();
 
   /** Feed one message from the page half. */
@@ -120,6 +132,7 @@ export class TikTokAdapter implements PlatformAdapter {
     for (const raw of msg.newActivity) {
       if (this.activityIds.has(raw.id)) continue;
       this.activityIds.add(raw.id);
+      if (raw.productTitle && raw.productIndex != null) this.noByTitle.set(raw.productTitle, raw.productIndex);
       freshAct.push(toActivity(raw));
     }
     if (freshAct.length) {
@@ -132,8 +145,10 @@ export class TikTokAdapter implements PlatformAdapter {
       this.stats = parseStats(msg.statsText, null, msg.at);
       this.emit({ type: 'stats', stats: this.stats });
     }
-    if (msg.products) {
-      this.products = msg.products.map(parseProduct);
+    if (msg.products) this.lastRawProducts = msg.products;
+    if (msg.products || freshAct.length) {
+      // Re-parse so product numbers learned from new events and flash countdowns stay current.
+      this.products = this.lastRawProducts.map((p) => parseProduct(p, this.noByTitle, msg.at));
       this.emit({ type: 'products', products: this.products });
     }
     this.emit({ type: 'health', health: this.health() });
@@ -158,6 +173,8 @@ export class TikTokAdapter implements PlatformAdapter {
     this.stats = null;
     this.products = [];
     this.presets = createPresetDetector();
+    this.noByTitle.clear();
+    this.lastRawProducts = [];
   }
 
   getMessages(sinceId?: string): ChatMessage[] {

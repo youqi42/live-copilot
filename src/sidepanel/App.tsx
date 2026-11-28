@@ -5,7 +5,7 @@ import { useWorker } from './useWorker';
 
 type Tab = 'chat' | 'products' | 'health' | 'host';
 
-const BADGE_LABEL: Record<string, string> = { in_cart: 'In cart', regular: 'Regular', bought_this_live: 'Bought' };
+const BADGE_LABEL: Record<string, string> = { in_cart: 'In cart', regular: 'Regular', bought_this_live: 'Customer' };
 
 export function App() {
   const { state, send, exportSession } = useWorker();
@@ -114,7 +114,11 @@ function ChatFeed({ messages }: { messages: ChatMessage[] }) {
             {m.isHost && <span className="tag host">Host</span>}
             {m.badges.map((b) => (
               <span key={b} className={'tag ' + b}>
-                {BADGE_LABEL[b]}
+                {b === 'in_cart' && m.cartProductNos?.length
+                  ? `Cart: ${m.cartProductNos.map((n) => 'No.' + n).join(', ')}${m.cartMoreCount ? ` +${m.cartMoreCount}` : ''}`
+                  : b === 'regular' && m.purchaseCount
+                    ? `Bought ${m.purchaseCount}x`
+                    : BADGE_LABEL[b]}
               </span>
             ))}
             <div className="text">{m.text}</div>
@@ -137,6 +141,7 @@ function Products({ products }: { products: Product[] }) {
             {p.pinned && <span className="tag host">Pinned</span>}
           </div>
           <div className="meta">
+            {p.price && <span>{p.price}</span>}
             {p.stock != null && <span className={p.lowStock ? 'warn' : ''}>{p.lowStock ? 'Low stock' : 'Stock'}: {p.stock}</span>}
             {p.flashSale && (
               <span>

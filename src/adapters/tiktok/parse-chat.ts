@@ -16,6 +16,45 @@ export function badgesFrom(strings: string[]): BuyerBadge[] {
   return [...out];
 }
 
+export interface BadgeDetails {
+  badges: BuyerBadge[];
+  cartProductNos?: number[];
+  cartMoreCount?: number;
+  purchaseCount?: number;
+  isFollower?: boolean;
+}
+
+/**
+ * Structured badges, verified 2026-11-28:
+ *   {type:1, text:'购物车中的商品', tooltipText:'购物车中的商品：9, 75, 11 号和其他 2 件商品已在你的商品列表中'}
+ *   {type:3, text:'常客', tooltipText:'已购买 2 次'}
+ *   {type:2, text:'直播客户', tooltipText:'购买过你的商品。'}
+ *   {type:5, text:'粉丝', tooltipText:'已关注 445 天'}
+ */
+export function badgeDetails(raw: RawChatMessage): BadgeDetails {
+  const out: BadgeDetails = { badges: badgesFrom(raw.badgeStrings) };
+  for (const b of raw.badges ?? []) {
+    const t = TIKTOK.badgeTypes;
+    if (b.type === t.in_cart || (TIKTOK.badgeLabels.in_cart as readonly string[]).includes(b.text)) {
+      if (!out.badges.includes('in_cart')) out.badges.push('in_cart');
+      const tip = b.tooltip ?? '';
+      const nums = tip.split(/[号號]/)[0]!.replace(/^[^：:]*[：:]/, '').match(/\d+/g);
+      if (nums) out.cartProductNos = nums.map(Number);
+      const more = /其他\s*(\d+)\s*件/.exec(tip) ?? /and (\d+) (?:other|more)/i.exec(tip);
+      if (more) out.cartMoreCount = Number(more[1]);
+    } else if (b.type === t.regular || (TIKTOK.badgeLabels.regular as readonly string[]).includes(b.text)) {
+      if (!out.badges.includes('regular')) out.badges.push('regular');
+      const n = /(\d+)\s*次/.exec(b.tooltip ?? '') ?? /(\d+)\s*times?/i.exec(b.tooltip ?? '');
+      if (n) out.purchaseCount = Number(n[1]);
+    } else if (b.type === t.bought_this_live) {
+      if (!out.badges.includes('bought_this_live')) out.badges.push('bought_this_live');
+    } else if (b.type === t.follower || b.text === '粉丝') {
+      out.isFollower = true;
+    }
+  }
+  return out;
+}
+
 export function isHostMessage(raw: RawChatMessage, hostUserId?: string): boolean {
   if (raw.hostHint) return true;
   if (hostUserId && raw.userId === hostUserId) return true;
@@ -68,6 +107,7 @@ function norm(s: string): string {
 
 export function toChatMessage(raw: RawChatMessage, presets: PresetDetector, hostUserId?: string): ChatMessage {
   const isHost = isHostMessage(raw, hostUserId);
+  const bd = badgeDetails(raw);
   return {
     id: raw.id,
     platform: TIKTOK.platformId,
@@ -76,10 +116,14 @@ export function toChatMessage(raw: RawChatMessage, presets: PresetDetector, host
     nickname: raw.nickName,
     text: raw.comment,
     createdAt: raw.createTime || Date.now(),
-    badges: badgesFrom(raw.badgeStrings),
+    badges: bd.badges,
     badgeLabels: raw.badgeStrings,
     isHost,
     isPreset: !isHost && presets.isPreset(raw),
     replyToUsername: isHost ? parseReplyTarget(raw.comment) : undefined,
+    cartProductNos: bd.cartProductNos,
+    cartMoreCount: bd.cartMoreCount,
+    purchaseCount: bd.purchaseCount,
+    isFollower: bd.isFollower,
   };
 }

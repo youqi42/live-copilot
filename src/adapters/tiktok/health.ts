@@ -24,7 +24,8 @@ export function buildHealth(
     at: lastTickAt,
   });
   checks.push({ name: 'chat-reader', ...page.chatReader, at: lastTickAt });
-  checks.push({ name: 'activity-reader', ...page.activityReader, at: lastTickAt });
+  checks.push({ name: 'purchases-reader', ...page.activityReader, at: lastTickAt });
+  if (page.engagementReader) checks.push({ name: 'cart-views-reader', ...page.engagementReader, at: lastTickAt });
   checks.push({ name: 'stats-reader', ...page.statsReader, at: lastTickAt });
   checks.push({ name: 'products-reader', ...page.productsReader, at: lastTickAt });
   checks.push({ name: 'net-hook', ...page.netHook, at: lastTickAt });

@@ -18,27 +18,49 @@ export interface RawChatMessage {
   type?: string | number;
   /** Every string found inside `badges`, flattened (labels like 常客). */
   badgeStrings: string[];
+  /** Structured badges when the platform gives {type, text, tooltipText}. */
+  badges?: { type?: number; text: string; tooltip?: string }[];
   /** Host flag if the platform data exposes one directly. */
   hostHint?: boolean;
 }
 
 export interface RawActivityItem {
   id: string;
+  /** Platform type string, e.g. order_filter, add_to_cart_filter. */
+  type?: string;
   text: string;
   userId?: string;
   nickName?: string;
   createTime?: number;
+  productIndex?: number;
+  productTitle?: string;
+  productPrice?: string;
+  aggregatedCount?: number;
+  /** Which feed it came from. */
+  feed: 'orders' | 'engagement' | 'unknown';
 }
 
 export interface RawProduct {
   key: string;
+  /** Card text (DOM), used for live stats (clicks, cart, sold) and as a fallback. */
   text: string;
   hasUnpin: boolean;
+  /** Structured data from React state when available. */
+  data?: {
+    productId: string;
+    title: string;
+    price?: string;
+    originalPrice?: string;
+    stock?: number;
+    pinned?: boolean;
+    flashSale?: { status?: number; beginTime?: number; endTime?: number; price?: string };
+  };
 }
 
 export interface PageHealth {
   chatReader: { ok: boolean; detail: string };
   activityReader: { ok: boolean; detail: string };
+  engagementReader: { ok: boolean; detail: string };
   statsReader: { ok: boolean; detail: string };
   productsReader: { ok: boolean; detail: string };
   netHook: { ok: boolean; detail: string };

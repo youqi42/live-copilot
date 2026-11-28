@@ -8,7 +8,7 @@ Plan: [LIVE Copilot: v1 architecture plan](https://claude.ai/artifact/XbxN23NCiJ
 
 | Step | What | State |
 | --- | --- | --- |
-| 1 | TikTok adapter, read-only (chat, activity, stats, products, health) | ✅ |
+| 1 | TikTok adapter, read-only (chat, purchases, cart and view events, stats, products, health), verified on a real LIVE 2026-11-28 | ✅ |
 | 2 | Side panel | in design |
 | 3–9 | Rules + audit (Suggest), mute API, Auto, insights, reports, keyword sync, LLM | planned |
 

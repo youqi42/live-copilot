@@ -21,15 +21,32 @@ export interface ChatMessage {
   isPreset: boolean;
   /** "@user" target parsed from a host reply. */
   replyToUsername?: string;
+  /** Product numbers the viewer has in their cart, from the in-cart badge tooltip. */
+  cartProductNos?: number[];
+  /** Extra cart items beyond the listed numbers ("and 2 others"). */
+  cartMoreCount?: number;
+  /** Times this viewer has bought from the shop (regular badge tooltip). */
+  purchaseCount?: number;
+  /** Follower badge present. */
+  isFollower?: boolean;
 }
+
+export type ActivityKind = 'purchase' | 'add_to_cart' | 'product_view' | 'follow' | 'request' | 'gift' | 'join' | 'share' | 'like' | 'other';
 
 export interface ActivityEvent {
   id: string;
-  kind: 'purchase' | 'follow' | 'gift' | 'join' | 'share' | 'like' | 'other';
+  kind: ActivityKind;
   userId?: string;
   nickname?: string;
+  /** Short human text, e.g. "Ana made a purchase No.14 $34.91". */
   text: string;
   createdAt: number;
+  productNo?: number;
+  productTitle?: string;
+  /** Order amount in shop currency, purchases only. */
+  amount?: number;
+  /** Aggregated rows ("X and 3 others are viewing"): how many people this row stands for. */
+  count?: number;
 }
 
 export interface LiveStats {
@@ -46,12 +63,15 @@ export interface LiveStats {
 
 export interface Product {
   id: string;
+  /** Number shown to viewers ("No. 14"). */
   index?: number;
+  price?: string;
+  originalPrice?: string;
   title: string;
   pinned: boolean;
   stock?: number;
   lowStock: boolean;
-  flashSale?: { round?: number; status: 'running' | 'ready' | 'ended'; endsInSec?: number };
+  flashSale?: { round?: number; status: 'running' | 'ready' | 'ended'; endsInSec?: number; endsAt?: number; price?: string; quantityLeft?: number; quantityTotal?: number };
   clicks?: number;
   addedToCart?: number;
   sold?: number;

@@ -37,6 +37,7 @@
       <div class="tip"><span>Suggestion: Pin product No. 1 to increase sales!</span></div>
       <h3>Activity</h3>
       <div id="activity-host"></div>
+      <div id="engagement-host"></div>
     </div>
     <div class="col" id="right">
       <h3>Comments</h3>
@@ -63,6 +64,13 @@
           ['u108', 'v108', 'Viewer 108', 'no se oye nada', []],
           ['u109', 'v109', 'Viewer 109', 'no me deja comprar, cupón no sirve', ['购物车中的商品']],
         ];
+        // Real badge shapes, captured 2026-11-28.
+        const BADGES = {
+          '购物车中的商品': { type: 1, text: '购物车中的商品', tooltipText: '购物车中的商品：9, 1 号和其他 2 件商品已在你的商品列表中' },
+          '直播客户': { type: 2, text: '直播客户', tooltipText: '购买过你的商品。' },
+          '常客': { type: 3, text: '常客', tooltipText: '已购买 4 次' },
+          '粉丝': { type: 5, text: '粉丝', tooltipText: '已关注 445 天' },
+        };
         const history = seed.map(([uid, username, nick, text, badges], i) => msg(uid, username, nick, text, badges, now - (seed.length - i) * 4000));
 
         function msg(userId, username, nickName, comment, badgeLabels, t) {
@@ -79,8 +87,8 @@
                 username,
                 comment,
                 createTime: t,
-                badges: badgeLabels.map((l) => ({ text: { default_pattern: l } })),
-                type: 'chat',
+                badges: badgeLabels.map((l) => BADGES[l] || { type: 9, text: l }),
+                type: 'chat_filter',
                 raw_im_message: { big: 'x'.repeat(50) },
                 content_filter_related: {},
               },
@@ -88,9 +96,17 @@
           };
         }
 
-        const activity = [
-          { props: { item: { id: 'a1', text: 'Ana made a purchase', userId: 'u101' } } },
-          { props: { item: { id: 'a2', text: 'Mari followed the host', userId: 'u106' } } },
+        // Feed items, real shapes captured 2026-11-28.
+        const feedItem = (id, type, userId, nickName, productIndex, productTitle, extra) => ({
+          props: { index: 0, hostId: undefined, item: { id, type, userId, nickName, username: nickName, createTime: String(now - 5000), receiveTimestamp: now, productIndex, productTitle, ...(extra || {}) } },
+        });
+        const orders = [
+          feedItem('o1', 'order_filter', 'u101', 'Ana', 1, 'Gomitas de Colágeno Fresa', { productPrice: '$22.96', orderCreateTime: String(now - 6000) }),
+          feedItem('o2', 'order_filter', 'u102', 'Lupita 🐍', 1, 'Gomitas de Colágeno Fresa', { productPrice: '$22.96' }),
+        ];
+        const engagement = [
+          feedItem('e1', 'add_to_cart_filter', 'u106', 'Mari', 9, 'Té Detox Limón 30 sobres', { isAggregated: false, aggregatedCount: 0 }),
+          feedItem('e2', 'open_product_detail_page_filter', 'u108', 'Viewer 108', 9, 'Té Detox Limón 30 sobres', { isAggregated: true, aggregatedCount: 3 }),
         ];
 
         // Build a fiber chain: row -> ... (7 levels) -> list component (data) -> panel (actionHandler)
@@ -102,7 +118,7 @@
           rowEl[FIBER_KEY] = f;
         }
 
-        function renderList(hostId, getItems, rowText) {
+        function renderList(hostId, getItems, rowText, attach) {
           const host = document.getElementById(hostId);
           host.innerHTML = '';
           const list = document.createElement('div');
@@ -115,28 +131,44 @@
               const row = document.createElement('div');
               row.className = 'row';
               row.textContent = rowText(item);
-              attachFiber(row, getItems);
               list.appendChild(row);
             }
+            // Real page: the data array sits ~2 fiber levels above the list element itself.
+            list[FIBER_KEY] = { return: { return: null, memoizedProps: { get data() { return getItems(); }, itemHeight: 40 } }, memoizedProps: { className: 'arco-list-content' } };
+            for (const row of list.children) attachFiber(row, getItems);
           };
           draw();
           return draw;
         }
 
         let drawChat = renderList('chat-host', () => history, (m) => m.props.message.nickName + ' ' + m.props.message.comment);
-        renderList('activity-host', () => activity, (a) => a.props.item.text);
+        renderList('activity-host', () => orders, (a) => `${a.props.item.nickName} made a purchase  No.${a.props.item.productIndex}|${a.props.item.productPrice}`);
+        renderList('engagement-host', () => engagement, (a) => `${a.props.item.nickName} added a product to cart  No.${a.props.item.productIndex}`);
 
-        document.getElementById('products').innerHTML = [
-          ['1', 'Gomitas de Colágeno Fresa', 'Low stock: 12', 'Unpin', 'Flash sale Round 2 Ends in 04:31', '320', '41', '87'],
-          ['2', 'Té Detox Limón 30 sobres', 'In stock: 540', 'Pin', 'Flash sale has ended', '95', '9', '12'],
+        // Product list: cards in the DOM (only some rendered) + full list in React state (prop `items`).
+        const productItems = [
+          { id: 'pin', type: 'product-card', index: -1, data: { kind: 'product', index: -1, product: { product_id: 'P1', title: 'Gomitas de Colágeno Fresa', format_available_price: '$19.99', format_origin_price: '$39.99', stock_num: 12, flash_sale: { status: 2, begin_time: String(now - 60000), end_time: String(now + 271000), format_activity_price: '$22.96' } } } },
+          { id: 'P2', type: 'product-card', index: 0, data: { kind: 'product', index: 0, product: { product_id: 'P2', title: 'Té Detox Limón 30 sobres', format_available_price: '$15.39', format_origin_price: '$30.00', stock_num: 62848 } } },
+          { id: 'P3', type: 'product-card', index: 1, data: { kind: 'product', index: 1, product: { product_id: 'P3', title: 'Colágeno en Polvo 500g', format_available_price: '$29.90', stock_num: 940 } } },
+          { id: 'loading', type: 'page-loading' },
+        ];
+        const productsEl = document.getElementById('products');
+        productsEl.innerHTML = [
+          ['Gomitas de Colágeno Fresa', 'Ends in 04:31', 'Quantity: 6/10', 'Unpin', '3.7K', '237', '198'],
+          ['Té Detox Limón 30 sobres', 'Extra $5.00 off', 'In stock: 62.8K', 'Pin', '2.6K', '452', '410'],
         ]
           .map(
-            ([n, title, stock, pin, fs, clicks, cart, sold]) =>
-              `<div class="card"><div>${n}</div><div>${title}</div><div><span>${stock}</span></div><div>${fs}</div>` +
-              `<div><span>Clicks</span> <span>${clicks}</span></div><div><span>Added to cart</span> <span>${cart}</span></div>` +
-              `<div><span>Items sold</span> <span>${sold}</span></div><button>${pin}</button></div>`,
+            ([title, l1, l2, pin, clicks, cart, sold]) =>
+              `<div class="card"><div>${title}</div><div>${l1}</div><div>${l2}</div><button>${pin}</button>` +
+              `<div>Clicks</div><div>${clicks}</div><div>|</div><div>Added to cart</div><div>${cart}</div><div>|</div><div>Attr. items sold</div><div>${sold}</div></div>`,
           )
           .join('');
+        // Fiber: button -> ... (6 levels) -> list component with `items`.
+        for (const btn of productsEl.querySelectorAll('button')) {
+          let f = { return: null, memoizedProps: { items: productItems, sortable: true } };
+          for (let i = 0; i < 6; i++) f = { return: f, memoizedProps: { className: 'lvl' + i } };
+          btn[FIBER_KEY] = f;
+        }
 
         // A streamer_desktop request the net hook should observe (served by the test route).
         setTimeout(() => {

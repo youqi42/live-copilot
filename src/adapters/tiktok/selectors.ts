@@ -5,13 +5,20 @@ export const TIKTOK = {
   platformId: 'tiktok-live-manager',
   livePathPrefix: '/streamer/live',
 
-  /** Arco Design virtual lists. Chat = largest one without purchase text. Activity = the one with it. */
+  /** Arco Design virtual lists: chat, purchases feed, cart/views feed. Classified by React data shape, text as fallback. */
   virtualList: '.arco-list-content.arco-list-virtual, .arco-list-virtual',
-  activityMarkers: ['made a purchase', 'purchased', 'followed', 'joined'],
+  activityMarkers: ['made a purchase'],
+  engagementMarkers: ['added a product to cart', 'is viewing this product', 'are viewing this product'],
+  /** item.type prefixes in the feeds (verified 2026-11-28): order_filter, add_to_cart_filter,
+   *  open_product_detail_page_filter, follow_filter, requests_filter. */
+  feedTypes: { orders: ['order'] },
+  /** Badge type codes seen 2026-11-28: 1 in cart, 2 bought from you, 3 regular, 5 follower. */
+  badgeTypes: { in_cart: 1, bought_this_live: 2, regular: 3, follower: 5 },
+  productsFiberMaxDepth: 40,
 
   /** React internals. */
   fiberKeyPrefix: '__reactFiber$',
-  /** How far up the fiber tree we look for the messages array. Verified ~8 on 2026-11-27. */
+  /** How far up the fiber tree we look for the messages array. 2 levels from the list element on 2026-11-28. */
   fiberMaxDepth: 20,
 
   /** Badge labels. TikTok shows them in Chinese even with the UI in English. */

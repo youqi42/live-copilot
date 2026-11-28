@@ -40,7 +40,7 @@ describe('fiber reader', () => {
     const chat = makeList(document, ['hola'], [el('1', 'hola')]);
     const lists = findLists(document);
     expect(lists.chat).toBe(chat);
-    expect(lists.activity).not.toBeNull();
+    expect(lists.orders).not.toBeNull();
   });
 
   it('toRawChat keeps only what we need and converts seconds to ms', () => {
@@ -52,5 +52,19 @@ describe('fiber reader', () => {
 
   it('flattenStrings skips URLs and is bounded', () => {
     expect(flattenStrings({ a: 'x', b: 'https://img', c: [{ d: 'y' }] })).toEqual(['x', 'y']);
+  });
+});
+
+describe('feeds (real shapes, 2026-11-28)', () => {
+  it('maps an order event with product number and price', async () => {
+    const { toRawActivity } = await import('../../src/adapters/tiktok/fiber');
+    const r = toRawActivity({ props: { index: 0, item: { id: 'o1', type: 'order_filter', userId: 'u1', nickName: 'Ana', createTime: '1795845816885', productIndex: 6, productTitle: 'Egg Shampoo', productPrice: '$11.29' } } }, 0, 'orders')!;
+    expect(r).toMatchObject({ id: 'o1', type: 'order_filter', productIndex: 6, productPrice: '$11.29', createTime: 1795845816885, text: 'Ana made a purchase No.6 $11.29' });
+  });
+  it('keeps aggregated view counts', async () => {
+    const { toRawActivity } = await import('../../src/adapters/tiktok/fiber');
+    const r = toRawActivity({ props: { item: { id: 'e1', type: 'open_product_detail_page_filter', nickName: 'Rossy', productIndex: 9, isAggregated: true, aggregatedCount: 3 } } }, 0, 'engagement')!;
+    expect(r.aggregatedCount).toBe(3);
+    expect(r.text).toBe('Rossy is viewing No.9');
   });
 });
