@@ -70,13 +70,13 @@ await step('side panel is sell-first: no chat replay, presets hidden, buyers cal
   assert.ok(!log.includes('Las mejores ofertas'), 'preset shown as a real comment');
   assert.ok(/Repeated/i.test(t), 'presets should be grouped as repeated');
   assert.ok(/suggestions/i.test(t) && /chat mood/i.test(t) && /call out buyers/i.test(t), 'sell sections missing');
-  assert.ok(t.includes('cart No.9, 1'), 'cart call-out missing: ' + t.slice(0, 900));
+  assert.ok(t.includes('cart #9, Té Detox Limón 30 sobres +1'), 'cart call-out missing: ' + t.slice(0, 900));
 });
 await step('reads stats and suggestion by label', async () => {
   await waitFor(async () => (await text()).includes('$1,235'));
   const t = await text();
   assert.ok(t.includes('412'), 'viewers');
-  assert.ok(t.includes('Pin product No. 1'), 'suggestion');
+  assert.ok(t.includes('Pin product #1, Gomitas de Colágeno Fresa'), 'suggestion');
 });
 await step('picks up new messages live', async () => {
   await page.evaluate(() => window.mock.addMessage('u555', 'Nueva', 'tienen sabor mango?', ['常客']));
@@ -105,7 +105,7 @@ await step('reads purchases and cart events with product numbers', async () => {
 await step('reads products (pinned, flash sale, from app state)', async () => {
   await waitFor(async () => (await text()).includes('Gomitas'));
   const t = await text();
-  assert.ok(/Pinned · No\.\d+/i.test(t), 'pinned missing: ' + t.slice(0, 400));
+  assert.ok(/Pinned · #\d+/i.test(t), 'pinned missing: ' + t.slice(0, 400));
   assert.ok(/Products: [3-9]/.test(t), 'products from app state missing: ' + t.slice(0, 900));
 });
 await step('comment log groups giveaway entries apart from real comments', async () => {
@@ -125,7 +125,7 @@ await step('requests from chat are grouped per product and type, with Ask to sho
     window.mock.addMessage('k3', 'Yoli', 'cuando llega mi pedido?', []);
     window.mock.addRequest('q1', 'Tapa', 9, 'Té Detox Limón 30 sobres');
   });
-  await waitFor(async () => /No\.9[\s\S]{0,200}tapped Ask to show/.test(await text()));
+  await waitFor(async () => /#9[\s\S]{0,200}tapped Ask to show/.test(await text()));
   const t = await text();
   assert.ok(/Shipping[\s\S]{0,80}cuando llega mi pedido/.test(t), 'shipping request missing: ' + t.slice(0, 900));
 });
@@ -181,11 +181,11 @@ await step('dashboard producer view shows say-next, demand, buyers and purchases
   const t = await dt();
   if (process.env.SHOT_DIR) await dash.screenshot({ path: process.env.SHOT_DIR + '/producer.png' });
   assert.ok(/requests from chat/i.test(t) && t.includes('cuando vuelve el de fresa'), 'request missing');
-  assert.ok(t.includes('have the pinned product in their cart'), 'cart nudge missing');
+  assert.ok(/viewers have #1, Gomitas de Colágeno Fresa in their cart/.test(t), 'cart nudge missing');
   assert.ok(/chat mood/i.test(t), 'mood missing');
-  assert.ok(t.includes('No.9') && t.includes('Té Detox'), 'demand missing');
+  assert.ok(t.includes('#9') && t.includes('Té Detox'), 'demand missing');
   assert.ok(t.includes('Mari'), 'buyer callout missing');
-  assert.ok(/Ana\s*got No\.1/.test(t), 'read on air missing');
+  assert.ok(/Ana\s*got #1, Gomitas de Colágeno Fresa/.test(t), 'read on air missing');
   // Summary module: on demand (the automatic one comes every 5 min)
   await dash.getByRole('button', { name: 'Summarize now' }).click();
   const s0 = Date.now();

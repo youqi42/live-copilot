@@ -5,7 +5,7 @@ import { statChange } from '../core/insights/basic';
 import { CommentLog } from '../ui/CommentLog';
 import { useWorker } from '../ui/useWorker';
 import { useNow } from '../ui/useNow';
-import { SAY_NEXT_TTL_MS, liveCallouts, useDerived } from '../ui/sell';
+import { SAY_NEXT_TTL_MS, cartLabel, liveCallouts, useDerived } from '../ui/sell';
 import { MoodBar } from '../ui/MoodBar';
 import { Requests } from '../ui/Requests';
 import { compact, mmss, money, pct } from '../ui/format';
@@ -73,7 +73,7 @@ export function App() {
 }
 
 function Sell({ s, now, onDone }: { s: PanelState; now: number; onDone: (id: string) => void }) {
-  const { pin, alerts, sayNext, mood, requests } = useDerived(s, now);
+  const { pin, alerts, sayNext, mood, requests, label } = useDerived(s, now);
   const st = s.stats;
   const vChange = statChange(s.statsHistory, 'viewers', 3 * 60_000, now);
   const tick = Math.floor(now / 5000);
@@ -133,7 +133,7 @@ function Sell({ s, now, onDone }: { s: PanelState; now: number; onDone: (id: str
               <i className="ttl" style={{ width: `${Math.max(0, Math.min(1, (c.expiresAt - now) / SAY_NEXT_TTL_MS)) * 100}%` }} />
               <b>{c.nickname}</b>
               <span className="muted">
-                {c.cartProductNos?.length ? ` · cart No.${c.cartProductNos.slice(0, 3).join(', ')}` : c.isCustomer ? ' · customer' : ''}
+                {c.cartProductNos?.length ? ` · cart ${cartLabel(c.cartProductNos, label)}` : c.isCustomer ? ' · customer' : ''}
                 {c.purchaseCount ? ` · bought ${c.purchaseCount}x` : ''}
               </span>
               <div className="sub">{c.text}</div>
@@ -144,7 +144,7 @@ function Sell({ s, now, onDone }: { s: PanelState; now: number; onDone: (id: str
 
       <section>
         <h2>Comments</h2>
-        <CommentLog messages={s.messages} now={now} max={25} chips={3} />
+        <CommentLog label={label} messages={s.messages} now={now} max={25} chips={3} />
       </section>
     </main>
   );
@@ -167,7 +167,7 @@ function Pinned({ pin }: { pin?: Product }) {
   const fs = pin.flashSale;
   return (
     <div className="pinned">
-      <div className="label">Pinned{pin.index != null ? ` · No.${pin.index}` : ''}</div>
+      <div className="label">Pinned{pin.index != null ? ` · #${pin.index}` : ''}</div>
       <div className="title">{pin.title}</div>
       <div className="row">
         {pin.price && <b>{pin.price}</b>}

@@ -170,3 +170,4 @@ footer { padding: 8px 12px 16px; }
 .requests .q { color: var(--muted); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .requests li.is-other .no { font-size: 0.85em; color: var(--muted); }
 
+.log .tag.cart { display: inline-block; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }

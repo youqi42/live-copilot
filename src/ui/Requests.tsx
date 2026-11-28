@@ -13,7 +13,7 @@ export function Requests({ items, now, onDone, big, max = 5 }: { items: ViewerRe
         const n = r.asks;
         return (
           <li key={r.id} className={(ending ? 'ending ' : '') + (r.productNo != null ? 'is-product' : 'is-other')}>
-            <span className="no">{r.productNo != null ? `No.${r.productNo}` : REQUEST_LABELS[r.type]}</span>
+            <span className="no">{r.productNo != null ? `#${r.productNo}` : REQUEST_LABELS[r.type]}</span>
             <div className="body">
               <div className="t">
                 {r.productNo != null ? (r.title ?? 'Product ' + r.productNo) : `“${r.samples[0] ?? ''}”`}
