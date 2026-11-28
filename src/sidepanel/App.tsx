@@ -7,6 +7,7 @@ import { useWorker } from '../ui/useWorker';
 import { useNow } from '../ui/useNow';
 import { SAY_NEXT_TTL_MS, liveCallouts, useDerived } from '../ui/sell';
 import { MoodBar } from '../ui/MoodBar';
+import { AiSettingsPanel } from '../ui/AiSettings';
 import { Requests } from '../ui/Requests';
 import { compact, mmss, money, pct } from '../ui/format';
 
@@ -16,6 +17,7 @@ export function App() {
   const now = useNow(1000);
   const [popout, setPopout] = useState(false);
   const [diag, setDiag] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   if (!state) return <div className="empty">Connecting…</div>;
   const live = state.connected && state.lastTickAt != null && now - state.lastTickAt < 5000;
   const open = (view: DashboardView) => {
@@ -49,10 +51,14 @@ export function App() {
       {!live && <div className="banner">Not reading a LIVE. Open LIVE Manager during a LIVE (reload the tab once after installing or updating).</div>}
       <Sell s={state} now={now} onDone={(id) => send({ kind: 'mark-done', id, record: { at: Date.now(), by: 'producer' } })} />
       <footer>
+        <button className="link" onClick={() => setAiOpen((v) => !v)}>
+          {aiOpen ? 'Hide AI' : 'AI'}
+        </button>{' '}
         <button className="link" onClick={() => setDiag((v) => !v)}>
           {diag ? 'Hide diagnostics' : 'Diagnostics'}
         </button>
       </footer>
+      {aiOpen && <AiSettingsPanel ai={state.ai} send={send} />}
       {diag && (
         <Health
           state={state}
@@ -107,7 +113,7 @@ function Sell({ s, now, onDone }: { s: PanelState; now: number; onDone: (id: str
 
       <section className="say-next">
         <h2>Suggestions · from chat mood</h2>
-        <MoodBar r={mood} compact />
+        <MoodBar r={mood} compact ai={s.ai} now={now} />
         {sayNext.length === 0 && <div className="muted">Nothing to change. Keep selling the pinned product.</div>}
         {sayNext.map((it, i) => (
           <div key={it.id} className={'item ' + it.kind + ' mood-' + it.mood}>
@@ -144,7 +150,7 @@ function Sell({ s, now, onDone }: { s: PanelState; now: number; onDone: (id: str
 
       <section>
         <h2>Comments</h2>
-        <CommentLog messages={s.messages} now={now} max={25} chips={3} />
+        <CommentLog messages={s.messages} now={now} tags={s.ai?.tags} max={25} chips={3} />
       </section>
     </main>
   );
@@ -200,7 +206,7 @@ function Health({ state, onExport, onWipe }: { state: PanelState; onExport: () =
         </button>
       </div>
       <p className="muted small">
-        LIVE Copilot reads LIVE Manager's page data in your browser. Nothing leaves your computer. Later steps use undocumented TikTok endpoints, which can change without notice and may conflict with TikTok's terms.
+        LIVE Copilot reads LIVE Manager's page data in your browser. Nothing leaves your computer unless you turn on Claude under AI. Later steps use undocumented TikTok endpoints, which can change without notice and may conflict with TikTok's terms.
       </p>
     </div>
   );

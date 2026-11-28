@@ -4,6 +4,7 @@
 import { TikTokAdapter } from '../adapters/tiktok';
 import type { Product } from '../adapters/types';
 import type { ProductSample } from '../core/shared';
+import { AiEngine } from './ai';
 import type { DashboardView, PageToWorker, PanelState, PanelToWorker, WorkerToPanel } from '../shared/protocol';
 
 const adapter = new TikTokAdapter();
@@ -67,6 +68,13 @@ chrome.windows.onRemoved.addListener((id) => dashboards.delete(id));
 
 chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true }).catch(() => {});
 
+const ai = new AiEngine({
+  messages: () => adapter.getMessages(),
+  products: () => adapter.getProducts(),
+  stats: () => adapter.getStats(),
+  changed: () => schedulePush(),
+});
+
 function panelState(): PanelState {
   const msgs = adapter.getMessages();
   const ctx = adapter.context;
@@ -93,6 +101,7 @@ function panelState(): PanelState {
     lastReattach: adapter.lastReattach,
     statsHistory,
     done,
+    ai: ai.stateFor(msgs.slice(-PANEL_MESSAGES)),
   };
 }
 
@@ -158,6 +167,7 @@ adapter.onEvent((e) => {
     }
   }
   if (e.type === 'products') sampleProducts(e.products, Date.now());
+  if (e.type === 'messages') ai.onMessages();
   if (e.type === 'room' && e.roomId) {
     // A different LIVE room means a new session. Keep it simple in step 1: start fresh.
     // (Step 3 moves sessions to IndexedDB keyed by room_id.)
@@ -167,7 +177,9 @@ adapter.onEvent((e) => {
 });
 
 chrome.runtime.onConnect.addListener((port) => {
-  if (port.name === 'page') {
+  if (port.name === 'offscreen') {
+    ai.attachOffscreen(port);
+  } else if (port.name === 'page') {
     pagePort = port;
     pageTabId = port.sender?.tab?.id ?? null;
     port.onMessage.addListener(async (msg: PageToWorker) => {
@@ -198,8 +210,13 @@ chrome.runtime.onConnect.addListener((port) => {
         done = { ...done, [msg.id]: msg.record };
         schedulePush();
         schedulePersist();
+      } else if (msg.kind === 'ai-settings') {
+        void ai.updateSettings(msg.patch);
+      } else if (msg.kind === 'ai-check') {
+        void ai.checkProvider();
       } else if (msg.kind === 'wipe-session') {
         adapter.reset();
+        ai.reset();
         statsHistory.length = 0;
         done = {};
         productHistory.length = 0;

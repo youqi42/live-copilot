@@ -6,6 +6,7 @@
 import type { ActivityEvent, ChatMessage, Product } from '../../adapters/types';
 import type { ItemId } from '../shared';
 import { looksLikeQuestion } from './basic';
+import type { TagMap } from '../ai/types';
 
 export const REQUEST_TTL_MS = 2 * 60_000;
 /** Show the countdown only in the last 15 seconds. */
@@ -168,6 +169,8 @@ export function viewerRequests(
   messages: ChatMessage[] = [],
   catalog: CatalogEntry[] = [],
   ttlMs = REQUEST_TTL_MS,
+  /** On-device tags by message id. A tag replaces the keyword request type; untagged messages use keywords. */
+  tags?: TagMap,
 ): ViewerRequest[] {
   const map = new Map<string, ViewerRequest & { users: Set<string> }>();
   const titleOf = new Map(catalog.map((c) => [c.no, c.title]));
@@ -189,9 +192,11 @@ export function viewerRequests(
   const matcher = productMatcher(catalog);
   for (const m of messages) {
     if (m.isHost || m.isPreset || now - m.createdAt >= ttlMs) continue;
-    let type = requestType(m.text);
+    const tag = tags?.[m.id];
+    let type: RequestType | null = tag ? (tag.intent === 'none' || tag.intent === 'product' ? null : tag.intent) : requestType(m.text);
+    // Products are still found by the matcher (numbers and title words); the model never picks one, so ties stay unassigned.
     const no = matcher.match(m.text) ?? undefined;
-    if (no != null && !type && isProductAsk(m.text)) type = 'product';
+    if (no != null && !type && (tag ? tag.intent === 'product' || isProductAsk(m.text) : isProductAsk(m.text))) type = 'product';
     if (!type || (no == null && !STANDALONE.includes(type))) continue;
     // Shout-outs and giveaway questions are never about a product.
     const pno = type === 'shoutout' || type === 'giveaway' ? undefined : no;

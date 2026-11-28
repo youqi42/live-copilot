@@ -31,8 +31,31 @@ function matcherFor(s: PanelState) {
   return { catalog, matcher: productMatcher(catalog) };
 }
 
+/** Claude's suggestions follow the same 15s rule, counted from the run that produced them. */
+function aiSayNext(s: PanelState, now: number): SayNext[] {
+  const ins = s.ai?.insight;
+  if (!ins || now - ins.at >= SUGGESTION_TTL_MS + (s.ai?.llm.intervalSec ?? 10) * 1000) return [];
+  return ins.suggestions
+    .map((x): SayNext => {
+      const id = 'ai:' + x.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60);
+      return {
+        id,
+        cues: { productIds: x.productNo != null ? s.products.filter((p) => p.index === x.productNo).map((p) => p.id) : [], keywords: [], userNames: [] },
+        kind: x.mood === 'sales' ? 'nudge' : 'mood',
+        mood: x.mood,
+        title: x.title,
+        meta: `Claude · ${x.why}`,
+        quotes: x.quote ? [x.quote] : [],
+        shownAt: ins.at,
+        // Kept up until the next run can replace it, then the usual 15s.
+        expiresAt: ins.at + SUGGESTION_TTL_MS + (s.ai?.llm.intervalSec ?? 10) * 1000,
+      };
+    })
+    .filter((x) => ins.at > (s.done[x.id]?.at ?? 0));
+}
+
 export function buildSayNext(s: PanelState, now: number, pin: Product | undefined, mood?: MoodReading): SayNext[] {
-  const reading = mood ?? chatMood(s.messages, now, matcherFor(s).matcher);
+  const reading = mood ?? chatMood(s.messages, now, matcherFor(s).matcher, undefined, s.ai?.tags);
   let lastCartAt = 0;
   if (pin?.index != null) for (const m of s.messages) if (m.cartProductNos?.includes(pin.index)) lastCartAt = Math.max(lastCartAt, m.createdAt);
   const list = moodSuggestions(reading, {
@@ -41,7 +64,7 @@ export function buildSayNext(s: PanelState, now: number, pin: Product | undefine
     pinnedNo: pin?.index,
     cartHolders: pin?.index != null ? { count: cartHoldersFor(pin.index, s.messages, now), lastAt: lastCartAt, flashEndsInSec: pin.flashSale?.endsInSec } : undefined,
   });
-  return list.map((x) => ({
+  const rules = list.map((x): SayNext => ({
     id: x.id,
     cues: { productIds: x.productNo != null ? s.products.filter((p) => p.index === x.productNo).map((p) => p.id) : [], keywords: [], userNames: [] },
     kind: x.mood === 'sales' ? 'nudge' : 'mood',
@@ -52,6 +75,10 @@ export function buildSayNext(s: PanelState, now: number, pin: Product | undefine
     shownAt: x.shownAt,
     expiresAt: x.expiresAt,
   }));
+  // Claude first (it reads context), then the rule-based ones it didn't already cover; three at most.
+  const ai = aiSayNext(s, now).slice(0, 2);
+  const seen = new Set(ai.map((x) => x.mood));
+  return [...ai, ...rules.filter((r) => !seen.has(r.mood))].slice(0, 3);
 }
 
 export function useDerived(s: PanelState, now: number) {
@@ -61,9 +88,9 @@ export function useDerived(s: PanelState, now: number) {
     if (pin?.flashSale?.endsAt) pin.flashSale.endsInSec = Math.max(0, Math.round((pin.flashSale.endsAt - now) / 1000));
     const alerts = basicAlerts(s.stats, s.statsHistory, s.products, now);
     const { catalog, matcher } = matcherFor(s);
-    const mood = chatMood(s.messages, now, matcher);
+    const mood = chatMood(s.messages, now, matcher, undefined, s.ai?.tags);
     const sayNext = buildSayNext(s, now, pin, mood);
-    const requests = viewerRequests(s.activity, now, s.done, s.messages, catalog);
+    const requests = viewerRequests(s.activity, now, s.done, s.messages, catalog, undefined, s.ai?.tags);
     return { pin, alerts, sayNext, mood, requests };
   }, [s, Math.floor(now / 1000)]);
 }

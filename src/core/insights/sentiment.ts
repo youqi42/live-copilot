@@ -5,6 +5,7 @@ import type { ChatMessage } from '../../adapters/types';
 import { commentKey } from './comments';
 import { looksLikeQuestion, MIN } from './basic';
 import { requestType, type RequestType, type ProductMatcher } from './requests';
+import type { TagMap } from '../ai/types';
 
 export type Mood = 'excited' | 'positive' | 'confused' | 'frustrated' | 'hostile' | 'neutral';
 export const MOODS: Mood[] = ['excited', 'positive', 'neutral', 'confused', 'frustrated', 'hostile'];
@@ -22,6 +23,18 @@ const RULES: [Mood, RegExp][] = [
   ['excited', /\b(lo quiero|la quiero|los quiero|quiero (uno|una|dos|el|la|los|las|mas)|lo necesito|ya compre|compre|comprado|ya pedi|ya lo tengo|me lo llevo|wow|uff|increible|ya quiero|que precio|regalado|lo ame|me encanta\w*|i want|bought|ordered|omg|amazing|take my money)\b|🔥|😍|🤩|🥰|🛒|💸|!!!/],
   ['positive', /\b(gracias|grax|bueno|buenisim\w*|excelente|me gusta\w*|me funciono|funciona(n)? (muy )?bien|recomiend\w*|lo mejor|bonit\w*|hermos\w*|linda|guapa|saludos|bendicion\w*|te amo|love|great|thank\w*|good|nice|works)\b|❤️|❤|💕|💖|👏|🙌|😊|🥹|👍/],
 ];
+
+/** Mood of a message: the on-device model's tag when there is one, else the keyword rules. */
+export function moodOf(m: Pick<ChatMessage, 'id' | 'text'>, tags?: TagMap): Mood {
+  return tags?.[m.id]?.mood ?? classifyMood(m.text);
+}
+
+/** Request type of a message: model tag when there is one ('product' and 'none' mean no standalone type), else keywords. */
+export function topicOf(m: Pick<ChatMessage, 'id' | 'text'>, tags?: TagMap): RequestType | null {
+  const t = tags?.[m.id];
+  if (!t) return requestType(m.text);
+  return t.intent === 'none' ? null : t.intent;
+}
 
 /** Mood of one chat message (rule-based). */
 export function classifyMood(text: string): Mood {
@@ -67,9 +80,9 @@ function realMessages(messages: ChatMessage[], from: number, to: number) {
   return inWin.filter((m) => (users.get(commentKey(m.text))?.size ?? 0) < 3);
 }
 
-function tally(msgs: ChatMessage[]) {
+function tally(msgs: ChatMessage[], tags?: TagMap) {
   const counts = empty();
-  for (const m of msgs) counts[classifyMood(m.text)]++;
+  for (const m of msgs) counts[moodOf(m, tags)]++;
   const nonNeutral = msgs.length - counts.neutral;
   const share = empty();
   for (const k of MOODS) if (k !== 'neutral') share[k] = nonNeutral ? counts[k] / nonNeutral : 0;
@@ -78,17 +91,18 @@ function tally(msgs: ChatMessage[]) {
 }
 
 /** Chat mood over the last `windowMs`, compared with the window before it. */
-export function chatMood(messages: ChatMessage[], now = Date.now(), matcher?: ProductMatcher, windowMs = 3 * MIN): MoodReading {
+export function chatMood(messages: ChatMessage[], now = Date.now(), matcher?: ProductMatcher, windowMs = 3 * MIN, tags?: TagMap): MoodReading {
   const cur = realMessages(messages, now - windowMs, now);
   const prev = realMessages(messages, now - 2 * windowMs, now - windowMs);
-  const a = tally(cur);
-  const b = tally(prev);
+  const a = tally(cur, tags);
+  const b = tally(prev, tags);
   const drivers: Partial<Record<Mood, MoodDriver>> = {};
   const buckets = new Map<string, MoodDriver & { mood: Mood }>();
   for (const m of cur) {
-    const mood = classifyMood(m.text);
+    const mood = moodOf(m, tags);
     if (mood === 'neutral') continue;
-    const topic = requestType(m.text) ?? undefined;
+    const t = topicOf(m, tags);
+    const topic = (t === 'product' ? null : t) ?? undefined;
     const productNo = matcher?.match(m.text) ?? undefined;
     const key = `${mood}|${topic ?? ''}|${productNo ?? ''}`;
     const d = buckets.get(key) ?? { mood, topic, productNo, count: 0, example: m.text, lastAt: 0 };
