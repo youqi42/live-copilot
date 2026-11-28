@@ -125,3 +125,18 @@ footer { padding: 8px 12px 16px; }
 .tag.reg { background: #fef3c7; color: #78350f; }
 .say-next .item { position: relative; }
 .say-next .ttl { position: absolute; left: 0; bottom: -1px; height: 2px; background: var(--accent); opacity: 0.7; transition: width 1s linear; }
+
+/* Product requests (Ask to show) */
+.requests-card { padding: 8px 10px; border-radius: 8px; border: 2px solid var(--cyan); }
+.requests-card h2 { color: var(--cyan); }
+.requests { list-style: none; margin: 0; padding: 0; }
+.requests li { position: relative; display: flex; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.requests li:first-child { border-top: 0; padding-top: 0; }
+.requests .no { font-weight: 800; color: var(--cyan); min-width: 42px; }
+.requests .body { flex: 1; min-width: 0; }
+.requests .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.requests .m { color: var(--muted); font-size: 12px; }
+.requests .countdown { font-weight: 800; color: var(--bad); font-variant-numeric: tabular-nums; }
+.requests .ttl, .timed .ttl { position: absolute; left: 0; bottom: -1px; height: 2px; background: var(--bad); transition: width 1s linear; }
+.timed { position: relative; }
+.timed .ttl { background: var(--accent); opacity: 0.7; }

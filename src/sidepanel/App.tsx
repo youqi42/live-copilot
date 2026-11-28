@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import type { HealthCheck, Product } from '../adapters/types';
 import type { DashboardView, PanelState } from '../shared/protocol';
-import { buyerCallouts, statChange } from '../core/insights/basic';
+import { statChange } from '../core/insights/basic';
 import { CommentLog } from '../ui/CommentLog';
 import { useWorker } from '../ui/useWorker';
 import { useNow } from '../ui/useNow';
-import { SAY_NEXT_TTL_MS, useDerived } from '../ui/sell';
+import { SAY_NEXT_TTL_MS, liveCallouts, liveRequests, useDerived } from '../ui/sell';
+import { Requests } from '../ui/Requests';
 import { compact, mmss, money, pct } from '../ui/format';
 
 /** Compact sell-first panel. LIVE Manager already shows raw chat and products, so this shows only what to act on. */
@@ -75,7 +76,8 @@ function Sell({ s, now, onDone }: { s: PanelState; now: number; onDone: (id: str
   const st = s.stats;
   const vChange = statChange(s.statsHistory, 'viewers', 3 * 60_000, now);
   const tick = Math.floor(now / 5000);
-  const callouts = useMemo(() => buyerCallouts(s.messages, now, undefined, 3), [s.messages, tick]);
+  const callouts = liveCallouts(s, now, 3);
+  const requests = liveRequests(s, now);
 
   return (
     <main>
@@ -98,6 +100,11 @@ function Sell({ s, now, onDone }: { s: PanelState; now: number; onDone: (id: str
         </ul>
       )}
 
+      <section className="requests-card">
+        <h2>Product requests · Ask to show</h2>
+        <Requests items={requests} now={now} onDone={onDone} max={3} />
+      </section>
+
       <section className="say-next">
         <h2>Say next</h2>
         {sayNext.length === 0 && <div className="muted">Nothing to answer right now. Keep selling the pinned product.</div>}
@@ -118,10 +125,11 @@ function Sell({ s, now, onDone }: { s: PanelState; now: number; onDone: (id: str
 
       <section>
         <h2>Call out buyers</h2>
-        {callouts.length === 0 && <div className="muted">No buyer comments in the last 6 min</div>}
+        {callouts.length === 0 && <div className="muted">No buyer comments in the last 15s</div>}
         <ul className="list">
           {callouts.map((c) => (
-            <li key={c.id}>
+            <li key={c.id} className="timed">
+              <i className="ttl" style={{ width: `${Math.max(0, Math.min(1, (c.expiresAt - now) / SAY_NEXT_TTL_MS)) * 100}%` }} />
               <b>{c.nickname}</b>
               <span className="muted">
                 {c.cartProductNos?.length ? ` · cart No.${c.cartProductNos.slice(0, 3).join(', ')}` : c.isCustomer ? ' · customer' : ''}

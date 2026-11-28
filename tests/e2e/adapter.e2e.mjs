@@ -118,6 +118,15 @@ await step('comment log groups giveaway entries apart from real comments', async
   assert.ok(t.includes('me llegó ayer y me encantó'), 'real comment missing');
   assert.ok(!/Lupe\s/.test(t), 'giveaway entry shown as a real comment');
 });
+await step('product requests (Ask to show) are grouped per product and shown first', async () => {
+  await page.evaluate(() => {
+    window.mock.addRequest('q1', 'Kary', 37, 'Probiotic Iced Strawberry Drink Mix');
+    window.mock.addRequest('q2', 'Lala', 37, 'Probiotic Iced Strawberry Drink Mix');
+    window.mock.addRequest('q3', 'Yoli', 12, 'Colon Cleanse Piña');
+  });
+  await waitFor(async () => /No\.37\s*Probiotic Iced Strawberry Drink Mix\s*2 asks · Kary, Lala/.test(await text()));
+  assert.ok((await text()).includes('No.12'), 'second request missing');
+});
 await step('pop-out asks Operator or Host', async () => {
   await panel.getByRole('button', { name: /Open dashboard/ }).click();
   const t = await text();

@@ -3,8 +3,9 @@ import { useMemo } from 'react';
 import type { Product } from '../adapters/types';
 import type { PanelState } from '../shared/protocol';
 import type { Cues, ItemId } from '../core/shared';
-import { answeredQuestions, basicAlerts, cartHoldersFor, pinnedProduct, productIdsFor, recentQuestions, type QuestionGroup } from '../core/insights/basic';
+import { answeredQuestions, basicAlerts, buyerCallouts, cartHoldersFor, pinnedProduct, productIdsFor, recentQuestions, type QuestionGroup } from '../core/insights/basic';
 import { mmss } from './format';
+import { productRequests } from '../core/insights/requests';
 
 /** One "Say next" item. Interim: questions + a cart nudge. The intent-tagger module adds objections and more. */
 export interface SayNext {
@@ -69,3 +70,15 @@ export function useDerived(s: PanelState, now: number) {
   }, [s, Math.floor(now / 1000)]);
 }
 
+
+/** Buyer call-outs follow the same 15s rule as Say next. */
+export function liveCallouts(s: PanelState, now: number, limit = 6) {
+  return buyerCallouts(s.messages, now, undefined, 20)
+    .filter((c) => now - c.at < SAY_NEXT_TTL_MS)
+    .slice(0, limit)
+    .map((c) => ({ ...c, expiresAt: c.at + SAY_NEXT_TTL_MS }));
+}
+
+export function liveRequests(s: PanelState, now: number) {
+  return productRequests(s.activity, now, s.done);
+}

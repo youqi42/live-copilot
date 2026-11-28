@@ -125,3 +125,22 @@ button { font: inherit; cursor: pointer; }
 .tag.reg { background: rgba(245, 158, 11, 0.15); color: var(--warn); }
 .say-next .item { position: relative; }
 .say-next .ttl { position: absolute; left: 0; bottom: -1px; height: 0.4vh; background: var(--accent); opacity: 0.7; transition: width 1s linear; }
+
+/* Product requests (Ask to show) */
+.requests-card { border: 2px solid var(--cyan); }
+.requests-card h2 { color: var(--cyan); }
+.requests { list-style: none; margin: 0; padding: 0; }
+.requests li { position: relative; display: flex; gap: 1.4vh; align-items: center; padding: 1vh 0; border-bottom: 1px solid var(--line); }
+.requests li:last-child { border-bottom: 0; }
+.requests .no { font-weight: 800; color: var(--cyan); font-size: 1.3em; min-width: 7vh; }
+.requests .body { flex: 1; min-width: 0; }
+.requests .t { font-weight: 700; font-size: 1.15em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.requests .m { color: var(--muted); }
+.requests .countdown { font-weight: 800; color: var(--bad); font-variant-numeric: tabular-nums; font-size: 1.2em; }
+.requests li.ending .t { opacity: 0.75; }
+.requests .ttl, .timed .ttl { position: absolute; left: 0; bottom: -1px; height: 0.4vh; background: var(--bad); transition: width 1s linear; }
+.timed { position: relative; }
+.timed .ttl { background: var(--accent); opacity: 0.7; }
+.host-requests h2 { margin: 0 0 0.6vh; font-size: 1em; text-transform: uppercase; letter-spacing: 0.08em; color: var(--cyan); }
+.requests.big { font-size: 2.2em; }
+.requests.big .no { min-width: 3.4em; font-size: 1.2em; }

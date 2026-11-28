@@ -51,7 +51,7 @@ export function toActivity(raw: RawActivityItem): ActivityEvent {
     productNo: raw.productIndex,
     productTitle: raw.productTitle,
     amount: raw.productPrice ? parseNumber(raw.productPrice) : undefined,
-    count: raw.aggregatedCount && raw.aggregatedCount > 0 ? raw.aggregatedCount + 1 : undefined,
+    count: raw.requestCount && raw.requestCount > 0 ? raw.requestCount : raw.aggregatedCount && raw.aggregatedCount > 0 ? raw.aggregatedCount + 1 : undefined,
   };
 }
 

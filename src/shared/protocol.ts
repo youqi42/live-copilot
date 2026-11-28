@@ -37,6 +37,8 @@ export interface RawActivityItem {
   productTitle?: string;
   productPrice?: string;
   aggregatedCount?: number;
+  /** "Ask to show" requests (requests_filter): how many times this product was asked for. */
+  requestCount?: number;
   /** Which feed it came from. */
   feed: 'orders' | 'engagement' | 'unknown';
 }

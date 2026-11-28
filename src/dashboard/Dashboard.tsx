@@ -4,7 +4,8 @@ import type { Product } from '../adapters/types';
 import type { Cues, ItemId } from '../core/shared';
 import { slotsFor, type SlotArea } from './slots';
 import './modules';
-import { SAY_NEXT_TTL_MS, useDerived } from '../ui/sell';
+import { SAY_NEXT_TTL_MS, liveCallouts, liveRequests, useDerived } from '../ui/sell';
+import { Requests } from '../ui/Requests';
 import { CommentLog } from '../ui/CommentLog';
 import { useWorker } from '../ui/useWorker';
 import { useNow } from '../ui/useNow';
@@ -108,6 +109,7 @@ function AlertList({ alerts, max = 4 }: { alerts: Alert[]; max?: number }) {
 function HostView({ s, now, onSwitch }: { s: PanelState; now: number; onSwitch: () => void }) {
   const { pin, alerts, sayNext } = useDerived(s, now);
   const top = alerts.find((a) => a.level !== 'info');
+  const requests = liveRequests(s, now);
   return (
     <div className="dash host">
       <header>
@@ -120,6 +122,12 @@ function HostView({ s, now, onSwitch }: { s: PanelState; now: number; onSwitch: 
         </div>
       </header>
       {top && <div className={'host-alert ' + top.level}>{top.text}</div>}
+      {requests.length > 0 && (
+        <section className="host-requests">
+          <h2>Show these · viewers asked</h2>
+          <Requests items={requests} now={now} big max={2} />
+        </section>
+      )}
       <main className="say-next big">
         {sayNext.length === 0 && <div className="muted calm">No open questions right now. Keep selling the pinned product.</div>}
         {sayNext.map((it, i) => (
@@ -142,7 +150,8 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
   const st = s.stats;
   const vChange = statChange(s.statsHistory, 'viewers', 3 * 60_000, now);
   const demand = useMemo(() => demandByProduct(s.activity, now).slice(0, 6), [s.activity, Math.floor(now / 5000)]);
-  const callouts = useMemo(() => buyerCallouts(s.messages, now), [s.messages, Math.floor(now / 5000)]);
+  const callouts = liveCallouts(s, now);
+  const requests = liveRequests(s, now);
   const buys = recentPurchases(s.activity, 5);
   const titleOf = (no: number, fallback?: string) => s.products.find((p) => p.index === no)?.title ?? fallback ?? '';
 
@@ -189,6 +198,10 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
         <Slots view="producer" area="left" s={s} now={now} send={send} />
       </section>
       <section className="col center">
+        <div className="card requests-card">
+          <h2>Product requests · Ask to show</h2>
+          <Requests items={requests} now={now} onDone={onDone} />
+        </div>
         <div className="card say-next prod">
           <h2>Say next</h2>
           {sayNext.length === 0 && <div className="muted calm">No open buyer questions in the last 6 min.</div>}
@@ -221,10 +234,11 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
       <section className="col right">
         <div className="card grow">
           <h2>Call out buyers</h2>
-          {callouts.length === 0 && <div className="muted">No buyer comments in the last 6 min</div>}
+          {callouts.length === 0 && <div className="muted">No buyer comments in the last 15s</div>}
           <ul className="callouts">
             {callouts.map((c) => (
-              <li key={c.userId}>
+              <li key={c.userId} className="timed">
+                <i className="ttl" style={{ width: `${Math.max(0, Math.min(1, (c.expiresAt - now) / SAY_NEXT_TTL_MS)) * 100}%` }} />
                 <div className="who">
                   {c.nickname}
                   <span className="muted small">

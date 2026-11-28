@@ -190,6 +190,12 @@
             document.getElementById('middle').appendChild(host);
             drawChat = renderList('chat-host', () => history, (m) => m.props.message.nickName + ' ' + m.props.message.comment);
           },
+          addRequest(userId, nick, productIndex, productTitle) {
+            // Real requests_filter shape: no isAggregated, requestDemoCount per row.
+            const it = feedItem('r' + Math.random().toString(36).slice(2), 'requests_filter', userId, nick, productIndex, productTitle, { requestDemoCount: 1, productPrice: '$9.90' });
+            it.props.item.createTime = String(Date.now());
+            engagement.push(it);
+          },
           actionHandlerCalls,
           historySize: () => history.length,
         };

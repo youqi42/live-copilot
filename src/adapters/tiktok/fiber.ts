@@ -179,7 +179,7 @@ export function toRawActivity(item: unknown, i: number, feed: RawActivityItem['f
   const pIdx = num(it.productIndex);
   const price = str(it.productPrice);
   const ct = num(it.createTime);
-  const verb = type?.startsWith('order') ? 'made a purchase' : type?.startsWith('add_to_cart') ? 'added to cart' : type?.startsWith('open_product') ? 'is viewing' : type?.replace(/_filter$/, '') ?? '';
+  const verb = type?.startsWith('order') ? 'made a purchase' : type?.startsWith('add_to_cart') ? 'added to cart' : type?.startsWith('open_product') ? 'is viewing' : type?.startsWith('request') ? 'asked to show' : type?.replace(/_filter$/, '') ?? '';
   return {
     id: str(it.id) ?? `${feed}-${type}-${str(it.userId)}-${ct ?? i}`,
     type,
@@ -191,6 +191,7 @@ export function toRawActivity(item: unknown, i: number, feed: RawActivityItem['f
     productTitle: str(it.productTitle),
     productPrice: price,
     aggregatedCount: it.isAggregated ? num(it.aggregatedCount) : undefined,
+    requestCount: num(it.requestDemoCount),
     feed,
   };
 }
