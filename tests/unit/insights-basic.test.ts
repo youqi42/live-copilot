@@ -1,4 +1,4 @@
-import { basicAlerts, buyerCallouts, demandByProduct, looksLikeQuestion, questionKey, recentQuestions, statChange } from '../../src/core/insights/basic';
+import { answeredQuestions, productIdsFor, basicAlerts, buyerCallouts, demandByProduct, looksLikeQuestion, questionKey, recentQuestions, statChange } from '../../src/core/insights/basic';
 import type { ActivityEvent, ChatMessage, Product } from '../../src/adapters/types';
 
 const NOW = 1_795_846_700_000;
@@ -79,5 +79,22 @@ describe('alerts', () => {
     const pin: Product = { id: 'p', title: 'x', pinned: true, stock: 5, lowStock: true };
     const ids = basicAlerts({ at: NOW, platformSuggestion: 'Pin product No. 1' }, hist, [pin], NOW).map((a) => a.id);
     expect(ids).toEqual(['viewers-drop', 'gmv-flat', 'low-stock', 'tiktok-suggestion']);
+  });
+});
+
+describe('shared item ids and cues', () => {
+  it('gives question groups and call-outs stable ids with cues', () => {
+    const [g] = recentQuestions([msg({ userId: 'a', nickname: 'Ana', text: 'cuanto cuesta el No.9?' })], NOW);
+    expect(g!.id).toBe('q:' + questionKey('cuanto cuesta el No.9?'));
+    expect(g!.cues.userNames).toEqual(['Ana']);
+    expect(g!.cues.keywords.length).toBeGreaterThan(0);
+    expect(productIdsFor(g!.products, [{ id: 'p9', title: 'x', index: 9, pinned: false, lowStock: false }])).toEqual(['p9']);
+    const [c] = buyerCallouts([msg({ userId: 'm', nickname: 'Mari', text: 'hola', badges: ['in_cart'] })], NOW);
+    expect(c!.id).toBe('buyer:m');
+    expect(c!.cues.userNames).toEqual(['Mari']);
+  });
+  it('maps done records back to answered questions', () => {
+    const m = answeredQuestions({ 'q:abc': { at: 5 }, 'buyer:x': { at: 6 }, 'nudge:p': { at: 7 } });
+    expect([...m]).toEqual([['abc', 5]]);
   });
 });

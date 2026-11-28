@@ -1,3 +1,4 @@
+import type { DoneRecord, ItemId, ProductSample } from '../core/shared';
 // Typed messages between page (MAIN world) -> bridge (ISOLATED) -> service worker -> side panel.
 // The page half sends raw, serializable data. Normalizing happens in the worker.
 
@@ -127,8 +128,8 @@ export interface PanelState {
   lastReattach: string | null;
   /** Stats samples for trends (about one per 10s, last 60 min). */
   statsHistory: { at: number; gmv?: number; viewers?: number; itemsSold?: number }[];
-  /** Question groups the host marked done: key -> time. Shared by every dashboard window. */
-  answered: Record<string, number>;
+  /** Items marked done (Say next lines, question clusters, call-outs), by item id. Shared by every window. */
+  done: Record<ItemId, DoneRecord>;
 }
 
 export type DashboardView = 'host' | 'producer';
@@ -138,6 +139,10 @@ export type PanelToWorker =
   | { kind: 'export-session' }
   | { kind: 'wipe-session' }
   | { kind: 'open-dashboard'; view: DashboardView }
-  | { kind: 'mark-answered'; key: string };
+  | { kind: 'mark-done'; id: ItemId; record: DoneRecord }
+  | { kind: 'get-product-history' };
 
-export type WorkerToPanel = { kind: 'state'; state: PanelState } | { kind: 'export'; json: string };
+export type WorkerToPanel =
+  | { kind: 'state'; state: PanelState }
+  | { kind: 'export'; json: string }
+  | { kind: 'product-history'; history: ProductSample[] };

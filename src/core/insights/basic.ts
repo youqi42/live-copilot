@@ -2,6 +2,7 @@
 // The Insights and Intent-tagger modules replace or extend these; keep the signatures stable.
 
 import type { ActivityEvent, ChatMessage, LiveStats, Product } from '../../adapters/types';
+import type { Cues, ItemId } from '../shared';
 
 export const MIN = 60_000;
 
@@ -80,7 +81,11 @@ export function looksLikeQuestion(text: string): boolean {
 }
 
 export interface QuestionGroup {
+  /** Stable item id: 'q:' + key. */
+  id: ItemId;
   key: string;
+  /** Product ids are empty here; callers that know the catalog fill them (see cuesFor). */
+  cues: Cues;
   sample: string;
   samples: string[];
   users: string[];
@@ -98,9 +103,10 @@ export function recentQuestions(messages: ChatMessage[], now = Date.now(), windo
     const answeredAt = answeredAfter?.get(key);
     if (answeredAt && m.createdAt <= answeredAt) continue;
     let g = groups.get(key);
-    if (!g) groups.set(key, (g = { key, sample: m.text, samples: [], users: [], buyers: 0, lastAt: 0, products: [] }));
+    if (!g) groups.set(key, (g = { id: 'q:' + key, key, cues: { productIds: [], keywords: key.split(' ').filter(Boolean), userNames: [] }, sample: m.text, samples: [], users: [], buyers: 0, lastAt: 0, products: [] }));
     if (!g.users.includes(m.userId)) {
       g.users.push(m.userId);
+      if (m.nickname && g.cues.userNames.length < 5) g.cues.userNames.push(m.nickname);
       if (m.badges.length) g.buyers++;
       if (g.samples.length < 3) g.samples.push(m.text);
     }
@@ -130,6 +136,9 @@ export function questionKey(text: string): string {
 }
 
 export interface BuyerCallout {
+  /** Stable item id: 'buyer:' + userId. */
+  id: ItemId;
+  cues: Cues;
   userId: string;
   nickname: string;
   text: string;
@@ -148,6 +157,8 @@ export function buyerCallouts(messages: ChatMessage[], now = Date.now(), windowM
     const prev = byUser.get(m.userId);
     if (prev && prev.q && !q) continue; // keep their question over a later non-question
     byUser.set(m.userId, {
+      id: 'buyer:' + m.userId,
+      cues: { productIds: [], keywords: questionKey(m.text).split(' ').filter(Boolean), userNames: [m.nickname] },
       userId: m.userId,
       nickname: m.nickname,
       text: m.text,
@@ -212,4 +223,21 @@ export function basicAlerts(stats: LiveStats | null, history: StatsSample[], pro
   else if (pin?.lowStock && pin.stock != null) out.push({ id: 'low-stock', level: 'warning', text: `Pinned product low: ${pin.stock} left` });
   if (stats?.platformSuggestion) out.push({ id: 'tiktok-suggestion', level: 'info', text: `TikTok: ${stats.platformSuggestion}` });
   return out;
+}
+
+/** Fills cue product ids from product numbers using the current catalog. */
+export function productIdsFor(nos: number[], products: Product[]): string[] {
+  const out: string[] = [];
+  for (const no of nos) {
+    const p = products.find((x) => x.index === no);
+    if (p && !out.includes(p.id)) out.push(p.id);
+  }
+  return out;
+}
+
+/** Converts the shared done map to the per-question "answered at" map recentQuestions takes. */
+export function answeredQuestions(done: Record<ItemId, { at: number }>): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const [id, r] of Object.entries(done)) if (id.startsWith('q:')) m.set(id.slice(2), r.at);
+  return m;
 }

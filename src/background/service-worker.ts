@@ -2,6 +2,8 @@
 // Step 1: read-only. No write actions exist yet.
 
 import { TikTokAdapter } from '../adapters/tiktok';
+import type { Product } from '../adapters/types';
+import type { ProductSample } from '../core/shared';
 import type { DashboardView, PageToWorker, PanelState, PanelToWorker, WorkerToPanel } from '../shared/protocol';
 
 const adapter = new TikTokAdapter();
@@ -12,7 +14,23 @@ const PANEL_MESSAGES = 300;
 const PERSIST_KEY = 'session-v1';
 const BOUNDS_KEY = 'dashboard-bounds-v1';
 const statsHistory: PanelState['statsHistory'] = [];
-let answered: Record<string, number> = {};
+let done: PanelState['done'] = {};
+/** Per-product samples for the whole session (a sample when a number changes, at most every 15s per product). */
+const productHistory: ProductSample[] = [];
+const lastProductSample = new Map<string, ProductSample>();
+const PRODUCT_HISTORY_MAX = 20_000;
+
+function sampleProducts(products: Product[], at: number) {
+  for (const p of products) {
+    const s: ProductSample = { at, productId: p.id, productNo: p.index, clicks: p.clicks, addedToCart: p.addedToCart, sold: p.sold, stock: p.stock };
+    const prev = lastProductSample.get(p.id);
+    const same = prev && prev.clicks === s.clicks && prev.addedToCart === s.addedToCart && prev.sold === s.sold && prev.stock === s.stock;
+    if (same || (prev && at - prev.at < 15_000)) continue;
+    lastProductSample.set(p.id, s);
+    productHistory.push(s);
+  }
+  if (productHistory.length > PRODUCT_HISTORY_MAX) productHistory.splice(0, productHistory.length - PRODUCT_HISTORY_MAX);
+}
 /** Open dashboard windows: windowId -> view. */
 const dashboards = new Map<number, DashboardView>();
 
@@ -74,7 +92,7 @@ function panelState(): PanelState {
     reattachCount: adapter.reattachCount,
     lastReattach: adapter.lastReattach,
     statsHistory,
-    answered,
+    done,
   };
 }
 
@@ -108,7 +126,8 @@ function schedulePersist() {
           products: adapter.getProducts(),
           context: adapter.context,
           statsHistory: statsHistory.slice(-400),
-          answered,
+          done,
+          productHistory,
         },
       })
       .catch(() => {});
@@ -117,11 +136,15 @@ function schedulePersist() {
 
 // Restore after the worker was suspended and woke up again.
 const restored = chrome.storage.session.get(PERSIST_KEY).then((r) => {
-  const s = r[PERSIST_KEY] as { statsHistory?: PanelState['statsHistory']; answered?: Record<string, number> } | undefined;
+  const s = r[PERSIST_KEY] as { statsHistory?: PanelState['statsHistory']; done?: PanelState['done']; productHistory?: ProductSample[] } | undefined;
   if (s) {
     adapter.restore(s as Parameters<typeof adapter.restore>[0]);
     if (Array.isArray(s.statsHistory)) statsHistory.push(...s.statsHistory);
-    if (s.answered) answered = s.answered;
+    if (s.done) done = s.done;
+    if (Array.isArray(s.productHistory)) {
+      productHistory.push(...s.productHistory);
+      for (const x of s.productHistory) lastProductSample.set(x.productId, x);
+    }
   }
 });
 
@@ -134,6 +157,7 @@ adapter.onEvent((e) => {
       while (statsHistory.length && statsHistory[0]!.at < cutoff) statsHistory.shift();
     }
   }
+  if (e.type === 'products') sampleProducts(e.products, Date.now());
   if (e.type === 'room' && e.roomId) {
     // A different LIVE room means a new session. Keep it simple in step 1: start fresh.
     // (Step 3 moves sessions to IndexedDB keyed by room_id.)
@@ -161,21 +185,25 @@ chrome.runtime.onConnect.addListener((port) => {
       if (msg.kind === 'get-state') port.postMessage({ kind: 'state', state: panelState() } satisfies WorkerToPanel);
       else if (msg.kind === 'export-session') {
         const json = JSON.stringify(
-          { exportedAt: new Date().toISOString(), platform: adapter.id, roomId: adapter.context?.roomId ?? null, messages: adapter.getMessages(), activity: adapter.getActivity(), stats: adapter.getStats(), products: adapter.getProducts() },
+          { exportedAt: new Date().toISOString(), platform: adapter.id, roomId: adapter.context?.roomId ?? null, messages: adapter.getMessages(), activity: adapter.getActivity(), stats: adapter.getStats(), products: adapter.getProducts(), productHistory },
           null,
           2,
         );
         port.postMessage({ kind: 'export', json } satisfies WorkerToPanel);
       } else if (msg.kind === 'open-dashboard') {
         void openDashboard(msg.view);
-      } else if (msg.kind === 'mark-answered') {
-        answered = { ...answered, [msg.key]: Date.now() };
+      } else if (msg.kind === 'get-product-history') {
+        port.postMessage({ kind: 'product-history', history: productHistory } satisfies WorkerToPanel);
+      } else if (msg.kind === 'mark-done') {
+        done = { ...done, [msg.id]: msg.record };
         schedulePush();
         schedulePersist();
       } else if (msg.kind === 'wipe-session') {
         adapter.reset();
         statsHistory.length = 0;
-        answered = {};
+        done = {};
+        productHistory.length = 0;
+        lastProductSample.clear();
         chrome.storage.session.remove(PERSIST_KEY).catch(() => {});
         schedulePush();
       }
