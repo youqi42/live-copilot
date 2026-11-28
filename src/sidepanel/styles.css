@@ -65,3 +65,6 @@ main { padding: 8px 12px 24px; }
 .actions { display: flex; gap: 8px; margin: 12px 0; }
 .actions button { font: inherit; padding: 6px 10px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); border-radius: 6px; cursor: pointer; }
 .actions button.danger { color: var(--bad); }
+.open-dash { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.open-dash button { flex: 1; font: inherit; font-weight: 600; padding: 7px 8px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+.open-dash button + button { background: transparent; color: var(--accent); }

@@ -125,8 +125,19 @@ export interface PanelState {
   context: { haveRoomId: boolean; haveAppId: boolean; haveStreamerKey: boolean; endpoints: CapturedContext['endpoints'] };
   reattachCount: number;
   lastReattach: string | null;
+  /** Stats samples for trends (about one per 10s, last 60 min). */
+  statsHistory: { at: number; gmv?: number; viewers?: number; itemsSold?: number }[];
+  /** Question groups the host marked done: key -> time. Shared by every dashboard window. */
+  answered: Record<string, number>;
 }
 
-export type PanelToWorker = { kind: 'get-state' } | { kind: 'export-session' } | { kind: 'wipe-session' };
+export type DashboardView = 'host' | 'producer';
+
+export type PanelToWorker =
+  | { kind: 'get-state' }
+  | { kind: 'export-session' }
+  | { kind: 'wipe-session' }
+  | { kind: 'open-dashboard'; view: DashboardView }
+  | { kind: 'mark-answered'; key: string };
 
 export type WorkerToPanel = { kind: 'state'; state: PanelState } | { kind: 'export'; json: string };

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ChatMessage, HealthCheck, LiveStats, Product } from '../adapters/types';
 import type { PanelState } from '../shared/protocol';
-import { useWorker } from './useWorker';
+import { useWorker } from '../ui/useWorker';
 
 type Tab = 'chat' | 'products' | 'health' | 'host';
 
@@ -17,7 +17,7 @@ export function App() {
     <div className="app">
       <header>
         <div className="brand">
-          LIVE Copilot <span className="ver">step 1 · read-only</span>
+          LIVE Copilot <span className="ver">step 2 · read-only</span>
         </div>
         <span className={'dot ' + (state.connected && !isStale(state) ? 'on' : 'off')} title={state.url ?? ''} />
       </header>
@@ -30,6 +30,10 @@ export function App() {
           ))}
         </div>
       )}
+      <div className="open-dash">
+        <button onClick={() => send({ kind: 'open-dashboard', view: 'producer' })}>Open producer screen</button>
+        <button onClick={() => send({ kind: 'open-dashboard', view: 'host' })}>Open host screen</button>
+      </div>
       <StatsBar stats={state.stats} />
       <nav>
         {(['chat', 'products', 'health', 'host'] as Tab[]).map((t) => (

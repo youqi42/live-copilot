@@ -115,5 +115,31 @@ await step('never calls actionHandler and sends no requests of its own', async (
   assert.deepEqual(own, []);
 });
 
+await step('dashboard producer view shows say-next, demand, buyers and purchases', async () => {
+  const dash = await ctx.newPage();
+  await dash.setViewportSize({ width: 1920, height: 1080 });
+  await dash.goto(`chrome-extension://${extId}/dashboard.html?view=producer`);
+  const dt = () => dash.locator('body').innerText();
+  const t0 = Date.now();
+  while (Date.now() - t0 < 8000 && !(await dt()).includes('Say next')) await dash.waitForTimeout(200);
+  await dash.waitForTimeout(1500);
+  const t = await dt();
+  if (process.env.SHOT_DIR) await dash.screenshot({ path: process.env.SHOT_DIR + '/producer.png' });
+  assert.ok(t.includes('cuando vuelve el de fresa'), 'question missing');
+  assert.ok(t.includes('have the pinned product in their cart'), 'cart nudge missing');
+  assert.ok(t.includes('No.9') && t.includes('Té Detox'), 'demand missing');
+  assert.ok(t.includes('Mari'), 'buyer callout missing');
+  assert.ok(/Ana\s*got No\.1/.test(t), 'read on air missing');
+  // Done clears the question everywhere
+  await dash.getByRole('button', { name: 'Done' }).first().click();
+  await dash.waitForTimeout(800);
+  await dash.keyboard.press('h');
+  await dash.waitForTimeout(800);
+  if (process.env.SHOT_DIR) await dash.screenshot({ path: process.env.SHOT_DIR + '/host.png' });
+  const h = await dt();
+  assert.ok(h.includes('Pinned') && h.includes('Gomitas'), 'host pinned missing');
+  assert.ok(!h.includes('Done'), 'host view should have no Done buttons');
+});
+
 await ctx.close();
 console.log(process.exitCode ? 'FAILED' : 'all passed');
