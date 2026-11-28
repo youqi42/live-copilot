@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { PanelState, DashboardView } from '../shared/protocol';
+import type { PanelState, DashboardView, PanelToWorker } from '../shared/protocol';
 import type { Product } from '../adapters/types';
 import type { Cues, ItemId } from '../core/shared';
+import { slotsFor, type SlotArea } from './slots';
+import './modules';
 import { useWorker } from '../ui/useWorker';
 import { useNow } from '../ui/useNow';
 import { ago, compact, mmss, money, pct } from '../ui/format';
@@ -89,7 +91,7 @@ export function Dashboard() {
   return view === 'host' ? (
     <HostView s={state} now={now} onSwitch={() => switchView('producer')} />
   ) : (
-    <ProducerView s={state} now={now} onSwitch={() => switchView('host')} onDone={(id) => send({ kind: 'mark-done', id, record: { at: Date.now(), by: 'producer' } })} />
+    <ProducerView s={state} now={now} onSwitch={() => switchView('host')} onDone={(id) => send({ kind: 'mark-done', id, record: { at: Date.now(), by: 'producer' } })} send={send} />
   );
 }
 
@@ -182,7 +184,7 @@ function HostView({ s, now, onSwitch }: { s: PanelState; now: number; onSwitch: 
   );
 }
 
-function ProducerView({ s, now, onSwitch, onDone }: { s: PanelState; now: number; onSwitch: () => void; onDone: (id: ItemId) => void }) {
+function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: number; onSwitch: () => void; onDone: (id: ItemId) => void; send: (m: PanelToWorker) => void }) {
   const { pin, alerts, sayNext } = useDerived(s, now);
   const st = s.stats;
   const vChange = statChange(s.statsHistory, 'viewers', 3 * 60_000, now);
@@ -231,6 +233,7 @@ function ProducerView({ s, now, onSwitch, onDone }: { s: PanelState; now: number
           </table>
           {demand.length > 0 && <div className="muted small">views · carts · buys</div>}
         </div>
+        <Slots view="producer" area="left" s={s} now={now} send={send} />
       </section>
       <section className="col center">
         <div className="card say-next prod">
@@ -255,6 +258,7 @@ function ProducerView({ s, now, onSwitch, onDone }: { s: PanelState; now: number
           ))}
           <div className="muted small foot">Interim: grouped questions from chat. Objections and scripted lines arrive with the intent tagger and Host modules.</div>
         </div>
+        <Slots view="producer" area="center" s={s} now={now} send={send} />
       </section>
       <section className="col right">
         <div className="card grow">
@@ -287,12 +291,23 @@ function ProducerView({ s, now, onSwitch, onDone }: { s: PanelState; now: number
             ))}
           </ul>
         </div>
+        <Slots view="producer" area="right" s={s} now={now} send={send} />
         <div className="card">
           <h2>Moderation</h2>
           <div className="muted">Read-only for now. Muting arrives with the Moderation module.</div>
         </div>
       </section>
     </div>
+  );
+}
+
+function Slots({ view, area, s, now, send }: { view: DashboardView; area: SlotArea; s: PanelState; now: number; send: (m: PanelToWorker) => void }) {
+  return (
+    <>
+      {slotsFor(view, area).map(({ id, component: C }) => (
+        <C key={id} state={s} now={now} send={send} />
+      ))}
+    </>
   );
 }
 
