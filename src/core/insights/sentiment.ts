@@ -17,7 +17,7 @@ const norm = (t: string) =>
 
 const RULES: [Mood, RegExp][] = [
   ['hostile', /\b(estafa\w*|fraude|ratas?|mentiros\w*|basura|porquer\w*|mierda|pendej\w*|idiota|alv|ching\w*|scam\w*|fake|liars?|trash|garbage|no compren|don'?t buy)\b|🖕|🤡/],
-  ['frustrated', /\b(no se (oye|escucha|ve)|sin (audio|sonido)|se (traba|congela)|lag|no me deja|no puedo|no sirve|no funciona|no llega|no me llego|no aparece|error|tarda\w*|caro|cara|muy caro|ya no hay|se acabo|agotad\w*|nunca|otra vez|me cobraron|reembolso|devolucion|not working|doesn'?t work|can'?t|expensive|refund|still waiting)\b|😡|😤|😠|🙄|😒/],
+  ['frustrated', /\b(no se (oye|escucha|ve)|sin (audio|sonido)|se (traba|congela)|lag|no me deja|no puedo|no sirve|no funciona|no llega|no me llego|no aparece|error|tarda\w*|caro|cara|muy caro|ya no hay|se acabo|agotad\w*|me cobraron|reembolso|devolucion|not working|doesn'?t work|can'?t|expensive|refund|still waiting)\b|😡|😤|😠|🙄|😒/],
   ['confused', /\b(no entiendo|no entendi|como (se|le|lo|la)|cual(es)?|que es|que significa|donde|explica\w*|confus\w*|how (do|does|to)|what is|which one|i don'?t get)\b|🤔|😕|❓/],
   ['excited', /\b(lo quiero|la quiero|los quiero|quiero (uno|una|dos|el|la|los|las|mas)|lo necesito|ya compre|compre|comprado|ya pedi|ya lo tengo|me lo llevo|wow|uff|increible|ya quiero|que precio|regalado|lo ame|me encanta\w*|i want|bought|ordered|omg|amazing|take my money)\b|🔥|😍|🤩|🥰|🛒|💸|!!!/],
   ['positive', /\b(gracias|grax|bueno|buenisim\w*|excelente|me gusta\w*|me funciono|funciona(n)? (muy )?bien|recomiend\w*|lo mejor|bonit\w*|hermos\w*|linda|guapa|saludos|bendicion\w*|te amo|love|great|thank\w*|good|nice|works)\b|❤️|❤|💕|💖|👏|🙌|😊|🥹|👍/],

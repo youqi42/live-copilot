@@ -151,7 +151,7 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
   const st = s.stats;
   const vChange = statChange(s.statsHistory, 'viewers', 3 * 60_000, now);
   const demand = useMemo(() => demandByProduct(s.activity, now).slice(0, 4), [s.activity, Math.floor(now / 5000)]);
-  const callouts = liveCallouts(s, now);
+  const callouts = liveCallouts(s, now, 3);
   const buys = recentPurchases(s.activity, 5);
   const titleOf = (no: number, fallback?: string) => s.products.find((p) => p.index === no)?.title ?? fallback ?? '';
 
@@ -233,7 +233,8 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
         <Slots view="producer" area="center" s={s} now={now} send={send} />
       </section>
       <section className="col right">
-        <div className="card grow">
+        <Slots view="producer" area="right" s={s} now={now} send={send} />
+        <div className="card callouts-card">
           <h2>Call out buyers</h2>
           {callouts.length === 0 && <div className="muted">No buyer comments in the last 15s</div>}
           <ul className="callouts">
@@ -264,7 +265,6 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
             ))}
           </ul>
         </div>
-        <Slots view="producer" area="right" s={s} now={now} send={send} />
       </section>
     </div>
   );

@@ -4,6 +4,8 @@
 import { TikTokAdapter } from '../adapters/tiktok';
 import type { Product } from '../adapters/types';
 import type { ProductSample } from '../core/shared';
+import { buildSummary, SUMMARY_INTERVAL_MS, withWriter, type SummaryReport } from '../core/reports/summary';
+import { getSummaryWriter } from '../core/reports/writer';
 import type { DashboardView, PageToWorker, PanelState, PanelToWorker, WorkerToPanel } from '../shared/protocol';
 
 const adapter = new TikTokAdapter();
@@ -15,6 +17,31 @@ const PERSIST_KEY = 'session-v1';
 const BOUNDS_KEY = 'dashboard-bounds-v1';
 const statsHistory: PanelState['statsHistory'] = [];
 let done: PanelState['done'] = {};
+/** 5-minute summaries for the operator. */
+let reports: SummaryReport[] = [];
+let summaryFrom: number | null = null;
+let summarizing = false;
+
+async function summarize(to: number) {
+  if (summarizing) return;
+  summarizing = true;
+  try {
+    const from = Math.max(summaryFrom ?? to - SUMMARY_INTERVAL_MS, to - SUMMARY_INTERVAL_MS * 3);
+    const base = buildSummary({ messages: adapter.getMessages(), activity: adapter.getActivity(), products: adapter.getProducts(), stats: adapter.getStats(), statsHistory }, from, to);
+    const report = await withWriter(base, getSummaryWriter());
+    reports = [...reports, report].slice(-48);
+    summaryFrom = to;
+    schedulePush();
+    schedulePersist();
+  } finally {
+    summarizing = false;
+  }
+}
+
+function maybeSummarize(at: number) {
+  if (summaryFrom == null) summaryFrom = at;
+  else if (at - summaryFrom >= SUMMARY_INTERVAL_MS) void summarize(at);
+}
 /** Per-product samples for the whole session (a sample when a number changes, at most every 15s per product). */
 const productHistory: ProductSample[] = [];
 const lastProductSample = new Map<string, ProductSample>();
@@ -93,6 +120,7 @@ function panelState(): PanelState {
     lastReattach: adapter.lastReattach,
     statsHistory,
     done,
+    reports: reports.slice(-24),
   };
 }
 
@@ -128,6 +156,8 @@ function schedulePersist() {
           statsHistory: statsHistory.slice(-400),
           done,
           productHistory,
+          reports,
+          summaryFrom,
         },
       })
       .catch(() => {});
@@ -136,11 +166,13 @@ function schedulePersist() {
 
 // Restore after the worker was suspended and woke up again.
 const restored = chrome.storage.session.get(PERSIST_KEY).then((r) => {
-  const s = r[PERSIST_KEY] as { statsHistory?: PanelState['statsHistory']; done?: PanelState['done']; productHistory?: ProductSample[] } | undefined;
+  const s = r[PERSIST_KEY] as { statsHistory?: PanelState['statsHistory']; done?: PanelState['done']; productHistory?: ProductSample[]; reports?: SummaryReport[]; summaryFrom?: number | null } | undefined;
   if (s) {
     adapter.restore(s as Parameters<typeof adapter.restore>[0]);
     if (Array.isArray(s.statsHistory)) statsHistory.push(...s.statsHistory);
     if (s.done) done = s.done;
+    if (Array.isArray(s.reports)) reports = s.reports;
+    if (s.summaryFrom != null) summaryFrom = s.summaryFrom;
     if (Array.isArray(s.productHistory)) {
       productHistory.push(...s.productHistory);
       for (const x of s.productHistory) lastProductSample.set(x.productId, x);
@@ -150,6 +182,7 @@ const restored = chrome.storage.session.get(PERSIST_KEY).then((r) => {
 
 adapter.onEvent((e) => {
   if (e.type === 'stats') {
+    maybeSummarize(e.stats.at);
     const last = statsHistory.at(-1);
     if (!last || e.stats.at - last.at >= 10_000) {
       statsHistory.push({ at: e.stats.at, gmv: e.stats.gmv, viewers: e.stats.viewers, itemsSold: e.stats.itemsSold });
@@ -185,7 +218,7 @@ chrome.runtime.onConnect.addListener((port) => {
       if (msg.kind === 'get-state') port.postMessage({ kind: 'state', state: panelState() } satisfies WorkerToPanel);
       else if (msg.kind === 'export-session') {
         const json = JSON.stringify(
-          { exportedAt: new Date().toISOString(), platform: adapter.id, roomId: adapter.context?.roomId ?? null, messages: adapter.getMessages(), activity: adapter.getActivity(), stats: adapter.getStats(), products: adapter.getProducts(), productHistory },
+          { exportedAt: new Date().toISOString(), platform: adapter.id, roomId: adapter.context?.roomId ?? null, messages: adapter.getMessages(), activity: adapter.getActivity(), stats: adapter.getStats(), products: adapter.getProducts(), productHistory, reports },
           null,
           2,
         );
@@ -194,6 +227,8 @@ chrome.runtime.onConnect.addListener((port) => {
         void openDashboard(msg.view);
       } else if (msg.kind === 'get-product-history') {
         port.postMessage({ kind: 'product-history', history: productHistory } satisfies WorkerToPanel);
+      } else if (msg.kind === 'make-summary') {
+        void summarize(Date.now());
       } else if (msg.kind === 'mark-done') {
         done = { ...done, [msg.id]: msg.record };
         schedulePush();
@@ -202,6 +237,8 @@ chrome.runtime.onConnect.addListener((port) => {
         adapter.reset();
         statsHistory.length = 0;
         done = {};
+        reports = [];
+        summaryFrom = null;
         productHistory.length = 0;
         lastProductSample.clear();
         chrome.storage.session.remove(PERSIST_KEY).catch(() => {});

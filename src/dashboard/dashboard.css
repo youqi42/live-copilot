@@ -183,3 +183,17 @@ button { font: inherit; cursor: pointer; }
 
 .say-next.prod.grow { flex: 1 1 auto; overflow-y: auto; }
 .alerts li { font-size: 0.9em; }
+
+/* Summary module */
+.summary { display: flex; flex-direction: column; overflow: hidden; }
+.summary-h { display: flex; justify-content: space-between; align-items: baseline; }
+.summary-actions { display: flex; gap: 0.8vh; margin: 0.4vh 0 1vh; }
+.summary-actions select { font: inherit; font-size: 0.8em; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 0.8vh; padding: 0.4vh 0.8vh; }
+.summary-actions .done { font-size: 0.8em; }
+.summary-body { overflow-y: auto; min-height: 0; flex: 1; font-size: 0.85em; }
+.summary-body ul { margin: 0.4vh 0 1vh; padding-left: 2.2vh; }
+.summary-body li { margin-bottom: 0.4vh; }
+.summary-body .bullets li { font-weight: 600; font-size: 1.05em; }
+.summary-body h3 { margin: 0.8vh 0 0.2vh; font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.summary-body .flags li { color: var(--warn); }
+.callouts-card { max-height: 27vh; overflow: hidden; }
