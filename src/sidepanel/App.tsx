@@ -5,7 +5,7 @@ import { buyerCallouts, statChange } from '../core/insights/basic';
 import { CommentLog } from '../ui/CommentLog';
 import { useWorker } from '../ui/useWorker';
 import { useNow } from '../ui/useNow';
-import { useDerived } from '../ui/sell';
+import { SAY_NEXT_TTL_MS, useDerived } from '../ui/sell';
 import { compact, mmss, money, pct } from '../ui/format';
 
 /** Compact sell-first panel. LIVE Manager already shows raw chat and products, so this shows only what to act on. */
@@ -100,9 +100,10 @@ function Sell({ s, now, onDone }: { s: PanelState; now: number; onDone: (id: str
 
       <section className="say-next">
         <h2>Say next</h2>
-        {sayNext.length === 0 && <div className="muted">No open questions. Keep selling the pinned product.</div>}
+        {sayNext.length === 0 && <div className="muted">Nothing to answer right now. Keep selling the pinned product.</div>}
         {sayNext.map((it, i) => (
           <div key={it.id} className={'item ' + it.kind}>
+            <i className="ttl" style={{ width: `${Math.max(0, Math.min(1, (it.expiresAt - now) / SAY_NEXT_TTL_MS)) * 100}%` }} />
             <span className="n">{i + 1}</span>
             <div className="body">
               <div className="t">{it.kind === 'answer' ? `“${it.title}”` : it.title}</div>

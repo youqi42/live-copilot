@@ -15,23 +15,34 @@ export interface SayNext {
   title: string;
   meta: string;
   quotes: string[];
+  /** When the suggestion appeared (latest triggering comment) and when it disappears. */
+  shownAt: number;
+  expiresAt: number;
 }
+
+/** Each Say next suggestion stays up this long after its latest triggering comment. */
+export const SAY_NEXT_TTL_MS = 15_000;
 
 export function buildSayNext(s: PanelState, now: number, pin: Product | undefined): SayNext[] {
   const answered = answeredQuestions(s.done);
   const qs: QuestionGroup[] = recentQuestions(s.messages, now, 6 * 60_000, answered);
-  const items: SayNext[] = qs.slice(0, 3).map((g) => ({
+  const live = qs.filter((g) => now - g.lastAt < SAY_NEXT_TTL_MS);
+  const items: SayNext[] = live.slice(0, 3).map((g) => ({
     id: g.id,
     cues: { ...g.cues, productIds: productIdsFor(g.products, s.products) },
     kind: 'answer',
     title: g.sample.length > 70 ? g.sample.slice(0, 68) + '…' : g.sample,
     meta: `${g.users.length} ${g.users.length === 1 ? 'viewer' : 'viewers'}${g.buyers ? ` · ${g.buyers} ${g.buyers === 1 ? 'buyer' : 'buyers'}` : ''}${g.products.length ? ' · No.' + g.products.join(', No.') : ''}`,
     quotes: g.samples.slice(1, 3),
+    shownAt: g.lastAt,
+    expiresAt: g.lastAt + SAY_NEXT_TTL_MS,
   }));
   const holders = cartHoldersFor(pin?.index, s.messages, now);
   const nudgeId = 'nudge:' + (pin?.id ?? '');
   const nudgeDoneAt = s.done[nudgeId]?.at ?? 0;
-  if (pin && holders >= 2 && now - nudgeDoneAt > 3 * 60_000) {
+  let lastCartAt = 0;
+  if (pin?.index != null) for (const m of s.messages) if (m.cartProductNos?.includes(pin.index)) lastCartAt = Math.max(lastCartAt, m.createdAt);
+  if (pin && holders >= 2 && now - nudgeDoneAt > 3 * 60_000 && now - lastCartAt < SAY_NEXT_TTL_MS) {
     const nudge: SayNext = {
       id: nudgeId,
       cues: { productIds: [pin.id], keywords: ['carrito', 'cart', 'pagar', 'checkout'], userNames: [] },
@@ -39,6 +50,8 @@ export function buildSayNext(s: PanelState, now: number, pin: Product | undefine
       title: `${holders} viewers have the pinned product in their cart`,
       meta: pin?.flashSale?.endsInSec != null ? `Flash sale ends in ${mmss(pin.flashSale.endsInSec)}, push checkout now` : 'Remind them to check out',
       quotes: [],
+      shownAt: lastCartAt,
+      expiresAt: lastCartAt + SAY_NEXT_TTL_MS,
     };
     items.splice(Math.min(2, items.length), 0, nudge);
   }

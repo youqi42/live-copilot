@@ -4,7 +4,7 @@ import type { Product } from '../adapters/types';
 import type { Cues, ItemId } from '../core/shared';
 import { slotsFor, type SlotArea } from './slots';
 import './modules';
-import { buildSayNext, useDerived } from '../ui/sell';
+import { SAY_NEXT_TTL_MS, useDerived } from '../ui/sell';
 import { CommentLog } from '../ui/CommentLog';
 import { useWorker } from '../ui/useWorker';
 import { useNow } from '../ui/useNow';
@@ -124,6 +124,7 @@ function HostView({ s, now, onSwitch }: { s: PanelState; now: number; onSwitch: 
         {sayNext.length === 0 && <div className="muted calm">No open questions right now. Keep selling the pinned product.</div>}
         {sayNext.map((it, i) => (
           <div key={it.id} className={'item ' + it.kind}>
+            <i className="ttl" style={{ width: `${Math.max(0, Math.min(1, (it.expiresAt - now) / SAY_NEXT_TTL_MS)) * 100}%` }} />
             <div className="n">{i + 1}</div>
             <div>
               <div className="t">{it.kind === 'answer' ? `“${it.title}”` : it.title}</div>
@@ -193,6 +194,7 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
           {sayNext.length === 0 && <div className="muted calm">No open buyer questions in the last 6 min.</div>}
           {sayNext.map((it, i) => (
             <div key={it.id} className={'item ' + it.kind}>
+              <i className="ttl" style={{ width: `${Math.max(0, Math.min(1, (it.expiresAt - now) / SAY_NEXT_TTL_MS)) * 100}%` }} />
               <div className="n">{i + 1}</div>
               <div className="body">
                 <div className="t">{it.kind === 'answer' ? `“${it.title}”` : it.title}</div>

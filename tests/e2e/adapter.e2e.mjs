@@ -146,6 +146,11 @@ await step('never calls actionHandler and sends no requests of its own', async (
 });
 
 await step('dashboard producer view shows say-next, demand, buyers and purchases', async () => {
+  // Say next items only stay up 15s after their latest comment, so ask fresh ones.
+  await page.evaluate(() => {
+    window.mock.addMessage('u901', 'Fresa', 'cuando vuelve el de fresa?', ['直播客户']);
+    window.mock.addMessage('u902', 'Carta', 'ya lo tengo en el carrito', ['购物车中的商品']);
+  });
   const dash = await ctx.newPage();
   await dash.setViewportSize({ width: 1920, height: 1080 });
   await dash.goto(`chrome-extension://${extId}/dashboard.html?view=producer`);
