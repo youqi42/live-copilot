@@ -25,19 +25,22 @@ for (const e of entries) {
   else await esbuild(opts);
 }
 
-await viteBuild({
-  root: resolve(root, 'src/sidepanel'),
-  base: './',
-  plugins: [react()],
-  logLevel: 'warn',
-  build: { outDir: resolve(dist, 'sidepanel-build'), emptyOutDir: true, target: 'chrome116', watch: watch ? {} : null },
-});
-// Flatten: dist/sidepanel.html + dist/assets/*
-const sp = resolve(dist, 'sidepanel-build');
-if (existsSync(sp)) {
-  cpSync(sp, dist, { recursive: true });
-  renameSync(resolve(dist, 'index.html'), resolve(dist, 'sidepanel.html'));
-  rmSync(sp, { recursive: true, force: true });
+// Two React pages: the side panel (controls) and the dashboard window (host / producer screens).
+for (const page of ['sidepanel', 'dashboard']) {
+  const out = resolve(dist, `${page}-build`);
+  await viteBuild({
+    root: resolve(root, `src/${page}`),
+    base: './',
+    plugins: [react()],
+    logLevel: 'warn',
+    build: { outDir: out, emptyOutDir: true, target: 'chrome116', assetsDir: `assets-${page}`, watch: watch ? {} : null },
+  });
+  // Flatten: dist/<page>.html + dist/assets-<page>/*
+  if (existsSync(out)) {
+    cpSync(out, dist, { recursive: true });
+    renameSync(resolve(dist, 'index.html'), resolve(dist, `${page}.html`));
+    rmSync(out, { recursive: true, force: true });
+  }
 }
 cpSync(resolve(root, 'public'), dist, { recursive: true });
 console.log('Built extension into dist/' + (watch ? ' (watching)' : ''));

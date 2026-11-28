@@ -1,3 +1,5 @@
+import type { DoneRecord, ItemId, ProductSample } from '../core/shared';
+import type { SummaryReport } from '../core/reports/summary';
 // Typed messages between page (MAIN world) -> bridge (ISOLATED) -> service worker -> side panel.
 // The page half sends raw, serializable data. Normalizing happens in the worker.
 
@@ -36,6 +38,8 @@ export interface RawActivityItem {
   productTitle?: string;
   productPrice?: string;
   aggregatedCount?: number;
+  /** "Ask to show" requests (requests_filter): how many times this product was asked for. */
+  requestCount?: number;
   /** Which feed it came from. */
   feed: 'orders' | 'engagement' | 'unknown';
 }
@@ -125,8 +129,26 @@ export interface PanelState {
   context: { haveRoomId: boolean; haveAppId: boolean; haveStreamerKey: boolean; endpoints: CapturedContext['endpoints'] };
   reattachCount: number;
   lastReattach: string | null;
+  /** Stats samples for trends (about one per 10s, last 60 min). */
+  statsHistory: { at: number; gmv?: number; viewers?: number; itemsSold?: number }[];
+  /** Items marked done (Say next lines, question clusters, call-outs), by item id. Shared by every window. */
+  done: Record<ItemId, DoneRecord>;
+  /** 5-minute operator summaries, oldest first (kept for the session). */
+  reports: SummaryReport[];
 }
 
-export type PanelToWorker = { kind: 'get-state' } | { kind: 'export-session' } | { kind: 'wipe-session' };
+export type DashboardView = 'host' | 'producer';
 
-export type WorkerToPanel = { kind: 'state'; state: PanelState } | { kind: 'export'; json: string };
+export type PanelToWorker =
+  | { kind: 'get-state' }
+  | { kind: 'export-session' }
+  | { kind: 'wipe-session' }
+  | { kind: 'open-dashboard'; view: DashboardView }
+  | { kind: 'mark-done'; id: ItemId; record: DoneRecord }
+  | { kind: 'get-product-history' }
+  | { kind: 'make-summary' };
+
+export type WorkerToPanel =
+  | { kind: 'state'; state: PanelState }
+  | { kind: 'export'; json: string }
+  | { kind: 'product-history'; history: ProductSample[] };
