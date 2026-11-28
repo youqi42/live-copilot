@@ -105,3 +105,21 @@ footer { padding: 8px 12px 16px; }
 .actions { display: flex; gap: 8px; margin: 12px 0; }
 .actions button { padding: 6px 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 6px; }
 .actions button.danger { color: var(--bad); }
+
+/* Comment log */
+.comment-log { display: grid; gap: 6px; }
+.repeats { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.repeats-h { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { display: inline-flex; gap: 4px; max-width: 100%; font-size: 11.5px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); background: var(--bg); }
+.chip .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
+.chip b { color: var(--fg); }
+.log { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; }
+.log li { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.log .when { color: var(--muted); font-size: 11px; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.log .who { margin-right: 4px; }
+.log .msg { display: block; }
+.tag { font-size: 10.5px; padding: 0 6px; border-radius: 8px; margin-right: 4px; }
+.tag.cart { background: #dbeafe; color: #1e3a8a; }
+.tag.cust { background: #dcfce7; color: #14532d; }
+.tag.reg { background: #fef3c7; color: #78350f; }

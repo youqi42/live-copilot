@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { HealthCheck, Product } from '../adapters/types';
 import type { DashboardView, PanelState } from '../shared/protocol';
 import { buyerCallouts, statChange } from '../core/insights/basic';
+import { CommentLog } from '../ui/CommentLog';
 import { useWorker } from '../ui/useWorker';
 import { useNow } from '../ui/useNow';
 import { useDerived } from '../ui/sell';
@@ -131,6 +132,10 @@ function Sell({ s, now, onDone }: { s: PanelState; now: number; onDone: (id: str
         </ul>
       </section>
 
+      <section>
+        <h2>Comments</h2>
+        <CommentLog messages={s.messages} now={now} max={25} chips={3} />
+      </section>
     </main>
   );
 }

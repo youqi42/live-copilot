@@ -66,7 +66,9 @@ await step('reads full history from the fiber, not just visible rows', async () 
 });
 await step('side panel is sell-first: no chat replay, presets hidden, buyers called out', async () => {
   const t = await text();
-  assert.ok(!t.includes('¡Las mejores ofertas'), 'preset shown');
+  const log = await panel.locator('.log').innerText();
+  assert.ok(!log.includes('Las mejores ofertas'), 'preset shown as a real comment');
+  assert.ok(/Repeated/i.test(t), 'presets should be grouped as repeated');
   assert.ok(/say next/i.test(t) && /call out buyers/i.test(t), 'sell sections missing');
   assert.ok(t.includes('cart No.9, 1'), 'cart call-out missing: ' + t.slice(0, 900));
 });
@@ -105,6 +107,16 @@ await step('reads products (pinned, flash sale, from app state)', async () => {
   const t = await text();
   assert.ok(/Pinned · No\.\d+/i.test(t), 'pinned missing: ' + t.slice(0, 400));
   assert.ok(/Products: [3-9]/.test(t), 'products from app state missing: ' + t.slice(0, 900));
+});
+await step('comment log groups giveaway entries apart from real comments', async () => {
+  await page.evaluate(() => {
+    for (const [u, n] of [['g1', 'Lupe'], ['g2', 'Rosa'], ['g3', 'Kari'], ['g4', 'Bety']]) window.mock.addMessage(u, n, 'Quiero ganar!! 🎁', []);
+    window.mock.addMessage('r1', 'Sofi', 'me llegó ayer y me encantó', ['购物车中的商品']);
+  });
+  await waitFor(async () => /Quiero ganar!! 🎁\s*×4/.test(await text()));
+  const t = await text();
+  assert.ok(t.includes('me llegó ayer y me encantó'), 'real comment missing');
+  assert.ok(!/Lupe\s/.test(t), 'giveaway entry shown as a real comment');
 });
 await step('pop-out asks Operator or Host', async () => {
   await panel.getByRole('button', { name: /Open dashboard/ }).click();

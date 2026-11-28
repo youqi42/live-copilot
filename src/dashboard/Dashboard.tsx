@@ -5,6 +5,7 @@ import type { Cues, ItemId } from '../core/shared';
 import { slotsFor, type SlotArea } from './slots';
 import './modules';
 import { buildSayNext, useDerived } from '../ui/sell';
+import { CommentLog } from '../ui/CommentLog';
 import { useWorker } from '../ui/useWorker';
 import { useNow } from '../ui/useNow';
 import { ago, compact, mmss, money, pct } from '../ui/format';
@@ -209,6 +210,10 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
           ))}
           <div className="muted small foot">Interim: grouped questions from chat. Objections and scripted lines arrive with the intent tagger and Host modules.</div>
         </div>
+        <div className="card grow comments">
+          <h2>Comments</h2>
+          <CommentLog messages={s.messages} now={now} chips={8} />
+        </div>
         <Slots view="producer" area="center" s={s} now={now} send={send} />
       </section>
       <section className="col right">
@@ -243,10 +248,6 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
           </ul>
         </div>
         <Slots view="producer" area="right" s={s} now={now} send={send} />
-        <div className="card">
-          <h2>Moderation</h2>
-          <div className="muted">Read-only for now. Muting arrives with the Moderation module.</div>
-        </div>
       </section>
     </div>
   );
