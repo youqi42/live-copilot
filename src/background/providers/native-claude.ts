@@ -66,6 +66,11 @@ export class NativeClaudeProvider implements LlmProvider {
     }
   }
 
+  async json(task: { system: string; prompt: string; schema: object; timeoutMs: number }): Promise<unknown> {
+    const r = await this.call({ kind: 'json', system: task.system, prompt: task.prompt, schema: task.schema, model: this.model() }, task.timeoutMs);
+    return typeof r.result === 'string' ? JSON.parse(r.result.slice(r.result.indexOf('{'), r.result.lastIndexOf('}') + 1)) : r.result;
+  }
+
   async analyze(input: InsightInput): Promise<ChatInsight> {
     const t0 = Date.now();
     const r = await this.call({ kind: 'analyze', prompt: insightPrompt(input), schema: INSIGHT_SCHEMA, model: this.model() }, 90_000);

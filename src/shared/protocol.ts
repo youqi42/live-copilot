@@ -1,4 +1,5 @@
 import type { DoneRecord, ItemId, ProductSample } from '../core/shared';
+import type { SummaryReport } from '../core/reports/summary';
 // Typed messages between page (MAIN world) -> bridge (ISOLATED) -> service worker -> side panel.
 // The page half sends raw, serializable data. Normalizing happens in the worker.
 
@@ -135,6 +136,8 @@ export interface PanelState {
   done: Record<ItemId, DoneRecord>;
   /** On-device tags, LLM insight and their status. Absent on old workers. */
   ai?: AiState;
+  /** 5-minute operator summaries, oldest first (kept for the session). */
+  reports: SummaryReport[];
 }
 
 export type DashboardView = 'host' | 'producer';
@@ -147,7 +150,8 @@ export type PanelToWorker =
   | { kind: 'mark-done'; id: ItemId; record: DoneRecord }
   | { kind: 'get-product-history' }
   | { kind: 'ai-settings'; patch: Partial<AiSettings> }
-  | { kind: 'ai-check' };
+  | { kind: 'ai-check' }
+  | { kind: 'make-summary' };
 
 export type WorkerToPanel =
   | { kind: 'state'; state: PanelState }

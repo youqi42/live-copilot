@@ -36,6 +36,23 @@ export class AnthropicProxyProvider implements LlmProvider {
     return this.proxyUrl() ? { ok: true, detail: `Proxy ${this.proxyUrl()}` } : { ok: false, detail: 'Not configured: the API proxy is not set up yet' };
   }
 
+  async json(task: { system: string; prompt: string; schema: object; timeoutMs: number }): Promise<unknown> {
+    const res = await this.client().beta.messages.create(
+      {
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        model: this.model(),
+        max_tokens: 1024,
+        system: task.system,
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: strict(task.schema) as Record<string, unknown> } },
+        messages: [{ role: 'user', content: task.prompt }],
+      },
+      { timeout: task.timeoutMs },
+    );
+    if (res.stop_reason === 'refusal') throw new Error('model declined');
+    return JSON.parse(res.content.map((b) => (b.type === 'text' ? b.text : '')).join(''));
+  }
+
   async analyze(input: InsightInput): Promise<ChatInsight> {
     const t0 = Date.now();
     // Server-side fallback: if the model declines a window, the API retries it on a fallback model in the same call.

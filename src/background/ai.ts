@@ -8,6 +8,12 @@ import { insightInput } from '../core/ai/insight';
 import { DEFAULT_AI_SETTINGS, type AiSettings, type AiState, type ChatInsight, type LlmProvider, type TagMap, type TaggerStatus } from '../core/ai/types';
 import { OFFSCREEN_JUSTIFICATION, OFFSCREEN_REASONS } from '../shared/offscreen';
 import { createProvider, DEFAULT_MODEL } from './providers/selected';
+import { setSummaryWriter } from '../core/reports/writer';
+import type { SummaryReport } from '../core/reports/summary';
+
+const SUMMARY_SYSTEM =
+  'You write the 5-minute operator summary for a TikTok Shop LIVE. Given the report JSON, return exactly 3 short bullets in English (max 18 words each): what sold, what viewers want or struggle with, and the one thing to do next. Use product numbers like No.9. Only use facts in the report.';
+const SUMMARY_SCHEMA = { type: 'object', properties: { bullets: { type: 'array', items: { type: 'string' } } }, required: ['bullets'] };
 
 const SETTINGS_KEY = 'ai-settings-v1';
 const TAGS_MAX = 4000;
@@ -48,6 +54,17 @@ export class AiEngine {
       if (this.settings.llm) void this.checkProvider();
     });
     setInterval(() => void this.llmTick(), 1000);
+    // The 5-minute summary (core/reports) asks this writer for its bullets while Claude is on.
+    setSummaryWriter({
+      bullets: async (report: SummaryReport) => {
+        if (!this.settings.llm) throw new Error('Claude is off');
+        const { text: _t, bullets: _b, ...facts } = report;
+        const r = (await this.provider.json({ system: SUMMARY_SYSTEM, prompt: JSON.stringify(facts), schema: SUMMARY_SCHEMA, timeoutMs: 19_000 })) as { bullets?: unknown };
+        const b = Array.isArray(r?.bullets) ? r.bullets.map(String).filter(Boolean) : [];
+        if (b.length !== 3) throw new Error('bad bullets');
+        return b;
+      },
+    });
   }
 
   state(): AiState {

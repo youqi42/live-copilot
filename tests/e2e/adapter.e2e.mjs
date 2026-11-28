@@ -186,6 +186,13 @@ await step('dashboard producer view shows say-next, demand, buyers and purchases
   assert.ok(t.includes('No.9') && t.includes('Té Detox'), 'demand missing');
   assert.ok(t.includes('Mari'), 'buyer callout missing');
   assert.ok(/Ana\s*got No\.1/.test(t), 'read on air missing');
+  // Summary module: on demand (the automatic one comes every 5 min)
+  await dash.getByRole('button', { name: 'Summarize now' }).click();
+  const s0 = Date.now();
+  while (Date.now() - s0 < 5000 && !/Most asked:/.test(await dt())) await dash.waitForTimeout(200);
+  const st = await dt();
+  assert.ok(/Summary · every 5 min/i.test(st) && /Most asked:/.test(st) && /Chat is \w+/.test(st), 'summary missing: ' + st.slice(0, 600));
+  if (process.env.SHOT_DIR) await dash.screenshot({ path: process.env.SHOT_DIR + '/producer.png' });
   // Done clears the question everywhere
   await dash.getByRole('button', { name: 'Done' }).first().click();
   await dash.waitForTimeout(800);

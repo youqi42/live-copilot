@@ -82,6 +82,8 @@ export interface LlmProvider {
   readonly name: string;
   check(): Promise<ProviderStatus>;
   analyze(input: InsightInput): Promise<ChatInsight>;
+  /** One-off structured task with its own instructions (e.g. the 5-minute summary bullets). Returns parsed JSON. */
+  json(task: { system: string; prompt: string; schema: object; timeoutMs: number }): Promise<unknown>;
 }
 
 export interface AiState {
