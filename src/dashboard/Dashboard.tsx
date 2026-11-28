@@ -4,7 +4,8 @@ import type { Product } from '../adapters/types';
 import type { Cues, ItemId } from '../core/shared';
 import { slotsFor, type SlotArea } from './slots';
 import './modules';
-import { SAY_NEXT_TTL_MS, liveCallouts, liveRequests, useDerived } from '../ui/sell';
+import { SAY_NEXT_TTL_MS, liveCallouts, useDerived } from '../ui/sell';
+import { MoodBar } from '../ui/MoodBar';
 import { Requests } from '../ui/Requests';
 import { CommentLog } from '../ui/CommentLog';
 import { useWorker } from '../ui/useWorker';
@@ -107,9 +108,8 @@ function AlertList({ alerts, max = 4 }: { alerts: Alert[]; max?: number }) {
 }
 
 function HostView({ s, now, onSwitch }: { s: PanelState; now: number; onSwitch: () => void }) {
-  const { pin, alerts, sayNext } = useDerived(s, now);
+  const { pin, alerts, sayNext, mood, requests } = useDerived(s, now);
   const top = alerts.find((a) => a.level !== 'info');
-  const requests = liveRequests(s, now);
   return (
     <div className="dash host">
       <header>
@@ -124,18 +124,19 @@ function HostView({ s, now, onSwitch }: { s: PanelState; now: number; onSwitch: 
       {top && <div className={'host-alert ' + top.level}>{top.text}</div>}
       {requests.length > 0 && (
         <section className="host-requests">
-          <h2>Show these · viewers asked</h2>
+          <h2>Viewers are asking</h2>
           <Requests items={requests} now={now} big max={2} />
         </section>
       )}
+      <MoodBar r={mood} compact />
       <main className="say-next big">
-        {sayNext.length === 0 && <div className="muted calm">No open questions right now. Keep selling the pinned product.</div>}
+        {sayNext.length === 0 && <div className="muted calm">Chat is fine. Keep selling the pinned product.</div>}
         {sayNext.map((it, i) => (
-          <div key={it.id} className={'item ' + it.kind}>
+          <div key={it.id} className={'item ' + it.kind + ' mood-' + it.mood}>
             <i className="ttl" style={{ width: `${Math.max(0, Math.min(1, (it.expiresAt - now) / SAY_NEXT_TTL_MS)) * 100}%` }} />
             <div className="n">{i + 1}</div>
             <div>
-              <div className="t">{it.kind === 'answer' ? `“${it.title}”` : it.title}</div>
+              <div className="t">{it.title}</div>
               <div className="m">{it.meta}</div>
             </div>
           </div>
@@ -146,12 +147,11 @@ function HostView({ s, now, onSwitch }: { s: PanelState; now: number; onSwitch: 
 }
 
 function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: number; onSwitch: () => void; onDone: (id: ItemId) => void; send: (m: PanelToWorker) => void }) {
-  const { pin, alerts, sayNext } = useDerived(s, now);
+  const { pin, alerts, sayNext, mood, requests } = useDerived(s, now);
   const st = s.stats;
   const vChange = statChange(s.statsHistory, 'viewers', 3 * 60_000, now);
-  const demand = useMemo(() => demandByProduct(s.activity, now).slice(0, 6), [s.activity, Math.floor(now / 5000)]);
+  const demand = useMemo(() => demandByProduct(s.activity, now).slice(0, 4), [s.activity, Math.floor(now / 5000)]);
   const callouts = liveCallouts(s, now);
-  const requests = liveRequests(s, now);
   const buys = recentPurchases(s.activity, 5);
   const titleOf = (no: number, fallback?: string) => s.products.find((p) => p.index === no)?.title ?? fallback ?? '';
 
@@ -176,7 +176,7 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
           <h2>Alerts</h2>
           <AlertList alerts={alerts} />
         </div>
-        <div className="card grow">
+        <div className="card">
           <h2>Demand, last 10 min</h2>
           {demand.length === 0 && <div className="muted">No product views or carts yet</div>}
           <table className="demand">
@@ -195,22 +195,27 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
           </table>
           {demand.length > 0 && <div className="muted small">views · carts · buys</div>}
         </div>
+        <div className="card grow comments">
+          <h2>Comments</h2>
+          <CommentLog messages={s.messages} now={now} chips={5} />
+        </div>
         <Slots view="producer" area="left" s={s} now={now} send={send} />
       </section>
       <section className="col center">
         <div className="card requests-card">
-          <h2>Product requests · Ask to show</h2>
-          <Requests items={requests} now={now} onDone={onDone} />
+          <h2>Requests from chat</h2>
+          <Requests items={requests} now={now} onDone={onDone} max={4} />
         </div>
-        <div className="card say-next prod">
-          <h2>Say next</h2>
-          {sayNext.length === 0 && <div className="muted calm">No open buyer questions in the last 6 min.</div>}
+        <div className="card say-next prod grow">
+          <h2>Suggestions · from chat mood</h2>
+          <MoodBar r={mood} />
+          {sayNext.length === 0 && <div className="muted calm">Nothing to change. Keep selling the pinned product.</div>}
           {sayNext.map((it, i) => (
-            <div key={it.id} className={'item ' + it.kind}>
+            <div key={it.id} className={'item ' + it.kind + ' mood-' + it.mood}>
               <i className="ttl" style={{ width: `${Math.max(0, Math.min(1, (it.expiresAt - now) / SAY_NEXT_TTL_MS)) * 100}%` }} />
               <div className="n">{i + 1}</div>
               <div className="body">
-                <div className="t">{it.kind === 'answer' ? `“${it.title}”` : it.title}</div>
+                <div className="t">{it.title}</div>
                 <div className="m">{it.meta}</div>
                 {it.quotes.map((q) => (
                   <div key={q} className="q">
@@ -223,11 +228,7 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
               </button>
             </div>
           ))}
-          <div className="muted small foot">Interim: grouped questions from chat. Objections and scripted lines arrive with the intent tagger and Host modules.</div>
-        </div>
-        <div className="card grow comments">
-          <h2>Comments</h2>
-          <CommentLog messages={s.messages} now={now} chips={8} />
+          <div className="muted small foot">Rule-based mood for now (Spanish and English). The LLM build will read chat more precisely.</div>
         </div>
         <Slots view="producer" area="center" s={s} now={now} send={send} />
       </section>

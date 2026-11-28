@@ -144,3 +144,42 @@ button { font: inherit; cursor: pointer; }
 .host-requests h2 { margin: 0 0 0.6vh; font-size: 1em; text-transform: uppercase; letter-spacing: 0.08em; color: var(--cyan); }
 .requests.big { font-size: 2.2em; }
 .requests.big .no { min-width: 3.4em; font-size: 1.2em; }
+
+/* Chat mood */
+.m-excited { background: #ff5c8a; }
+.m-positive { background: #22c55e; }
+.m-confused { background: #60a5fa; }
+.m-frustrated { background: #f59e0b; }
+.m-hostile { background: #ef4444; }
+.m-neutral { background: transparent; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.mood-h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.mood-word { font-weight: 800; }
+.mood-word.hyped, .mood-word.upbeat { color: #22c55e; }
+.mood-word.tense, .mood-word.hostile { color: #ef4444; }
+.mood-word.confused { color: #60a5fa; }
+.mood-word .up { color: #22c55e; }
+.mood-word .down { color: #ef4444; }
+.mood-bar { display: flex; height: 8px; border-radius: 99px; overflow: hidden; background: var(--line); margin: 6px 0 4px; }
+.mood-bar i { display: block; height: 100%; transition: width 0.6s ease; }
+.mood-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 0.85em; }
+.mood-legend .zero { opacity: 0.45; }
+.say-next .item.mood-hostile .t { color: #ef4444; }
+.say-next .item.mood-frustrated .t { color: #f59e0b; }
+.say-next .item.mood-confused .t { color: #60a5fa; }
+.say-next .item.mood-excited .t { color: #ff5c8a; }
+.requests .rtype { display: inline-block; font-size: 0.8em; padding: 0 6px; border-radius: 99px; border: 1px solid var(--line); margin-right: 4px; }
+.requests .rtype.checkout, .requests .rtype.restock { border-color: #f59e0b; color: #f59e0b; }
+.requests .q { color: var(--muted); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.requests li.is-other .no { font-size: 0.85em; color: var(--muted); }
+
+.mood { margin-bottom: 1vh; }
+.dot { width: 1vh; height: 1vh; margin-right: 0.8vh; }
+.mood-bar { height: 1.2vh; }
+.mood.compact { font-size: 1.3em; }
+.say-next.big .t { font-size: 2.6em; }
+.say-next.prod .t { font-size: 1.25em; }
+.requests li.is-other .no { min-width: 7vh; }
+
+.say-next.prod.grow { flex: 1 1 auto; overflow-y: auto; }
+.alerts li { font-size: 0.9em; }

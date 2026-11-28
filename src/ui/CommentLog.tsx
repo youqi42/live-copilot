@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { ChatMessage } from '../adapters/types';
 import { splitComments, type RepeatReason } from '../core/insights/comments';
 import { ago } from './format';
+import { classifyMood } from '../core/insights/sentiment';
 
 const REASON: Record<RepeatReason, string> = { giveaway: 'many viewers', preset: 'preset', spam: 'same viewer', emoji: 'emoji' };
 
@@ -38,6 +39,7 @@ export function CommentLog({ messages, now, max = 60, chips = 4 }: { messages: C
         {split.real.slice(0, max).map((m) => (
           <li key={m.id}>
             <span className="when">{ago(m.createdAt, now)}</span>
+            <i className={'dot m-' + classifyMood(m.text)} title={classifyMood(m.text)} />
             <b className="who">{m.nickname}</b>
             {m.cartProductNos?.length ? <span className="tag cart">cart No.{m.cartProductNos.slice(0, 3).join(', ')}</span> : m.badges.includes('bought_this_live') ? <span className="tag cust">customer</span> : m.purchaseCount ? <span className="tag reg">bought {m.purchaseCount}x</span> : null}
             <span className="msg">{m.text}</span>

@@ -69,7 +69,7 @@ await step('side panel is sell-first: no chat replay, presets hidden, buyers cal
   const log = await panel.locator('.log').innerText();
   assert.ok(!log.includes('Las mejores ofertas'), 'preset shown as a real comment');
   assert.ok(/Repeated/i.test(t), 'presets should be grouped as repeated');
-  assert.ok(/say next/i.test(t) && /call out buyers/i.test(t), 'sell sections missing');
+  assert.ok(/suggestions/i.test(t) && /chat mood/i.test(t) && /call out buyers/i.test(t), 'sell sections missing');
   assert.ok(t.includes('cart No.9, 1'), 'cart call-out missing: ' + t.slice(0, 900));
 });
 await step('reads stats and suggestion by label', async () => {
@@ -118,14 +118,25 @@ await step('comment log groups giveaway entries apart from real comments', async
   assert.ok(t.includes('me llegó ayer y me encantó'), 'real comment missing');
   assert.ok(!/Lupe\s/.test(t), 'giveaway entry shown as a real comment');
 });
-await step('product requests (Ask to show) are grouped per product and shown first', async () => {
+await step('requests from chat are grouped per product and type, with Ask to show as an extra signal', async () => {
   await page.evaluate(() => {
-    window.mock.addRequest('q1', 'Kary', 37, 'Probiotic Iced Strawberry Drink Mix');
-    window.mock.addRequest('q2', 'Lala', 37, 'Probiotic Iced Strawberry Drink Mix');
-    window.mock.addRequest('q3', 'Yoli', 12, 'Colon Cleanse Piña');
+    window.mock.addMessage('k1', 'Kary', 'cuanto cuesta el 9?', []);
+    window.mock.addMessage('k2', 'Lala', 'quiero las gomitas de fresa', []);
+    window.mock.addMessage('k3', 'Yoli', 'cuando llega mi pedido?', []);
+    window.mock.addRequest('q1', 'Tapa', 9, 'Té Detox Limón 30 sobres');
   });
-  await waitFor(async () => /No\.37\s*Probiotic Iced Strawberry Drink Mix\s*2 asks · Kary, Lala/.test(await text()));
-  assert.ok((await text()).includes('No.12'), 'second request missing');
+  await waitFor(async () => /No\.9[\s\S]{0,200}tapped Ask to show/.test(await text()));
+  const t = await text();
+  assert.ok(/Shipping[\s\S]{0,80}cuando llega mi pedido/.test(t), 'shipping request missing: ' + t.slice(0, 900));
+});
+await step('chat mood drives suggestions', async () => {
+  await page.evaluate(() => {
+    window.mock.addMessage('f1', 'Ana', 'no me deja comprar', ['购物车中的商品']);
+    window.mock.addMessage('f2', 'Bea', 'el cupon no sirve 😡', []);
+    window.mock.addMessage('f3', 'Cris', 'no puedo pagar, error', []);
+  });
+  await waitFor(async () => /apply the coupon/.test(await text()));
+  assert.ok(/Frustrated \d+%/.test(await text()), 'mood legend missing');
 });
 await step('pop-out asks Operator or Host', async () => {
   await panel.getByRole('button', { name: /Open dashboard/ }).click();
@@ -169,8 +180,9 @@ await step('dashboard producer view shows say-next, demand, buyers and purchases
   await dash.waitForTimeout(1500);
   const t = await dt();
   if (process.env.SHOT_DIR) await dash.screenshot({ path: process.env.SHOT_DIR + '/producer.png' });
-  assert.ok(t.includes('cuando vuelve el de fresa'), 'question missing');
+  assert.ok(/requests from chat/i.test(t) && t.includes('cuando vuelve el de fresa'), 'request missing');
   assert.ok(t.includes('have the pinned product in their cart'), 'cart nudge missing');
+  assert.ok(/chat mood/i.test(t), 'mood missing');
   assert.ok(t.includes('No.9') && t.includes('Té Detox'), 'demand missing');
   assert.ok(t.includes('Mari'), 'buyer callout missing');
   assert.ok(/Ana\s*got No\.1/.test(t), 'read on air missing');

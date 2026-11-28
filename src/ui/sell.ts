@@ -3,16 +3,18 @@ import { useMemo } from 'react';
 import type { Product } from '../adapters/types';
 import type { PanelState } from '../shared/protocol';
 import type { Cues, ItemId } from '../core/shared';
-import { answeredQuestions, basicAlerts, buyerCallouts, cartHoldersFor, pinnedProduct, productIdsFor, recentQuestions, type QuestionGroup } from '../core/insights/basic';
-import { mmss } from './format';
-import { productRequests } from '../core/insights/requests';
+import { basicAlerts, buyerCallouts, cartHoldersFor, pinnedProduct } from '../core/insights/basic';
+import { buildCatalog, productMatcher, viewerRequests } from '../core/insights/requests';
+import { chatMood, type Mood, type MoodReading } from '../core/insights/sentiment';
+import { moodSuggestions, SUGGESTION_TTL_MS } from '../core/insights/suggestions';
 
-/** One "Say next" item. Interim: questions + a cart nudge. The intent-tagger module adds objections and more. */
+/** One suggestion card. Driven by chat mood (core/insights/suggestions.ts). */
 export interface SayNext {
   /** Stable item id (see core/shared ItemId). */
   id: ItemId;
   cues: Cues;
-  kind: 'answer' | 'nudge';
+  kind: 'mood' | 'nudge';
+  mood: Mood | 'sales';
   title: string;
   meta: string;
   quotes: string[];
@@ -21,42 +23,35 @@ export interface SayNext {
   expiresAt: number;
 }
 
-/** Each Say next suggestion stays up this long after its latest triggering comment. */
-export const SAY_NEXT_TTL_MS = 15_000;
+/** Suggestions and buyer call-outs stay up this long after their latest triggering comment. */
+export const SAY_NEXT_TTL_MS = SUGGESTION_TTL_MS;
 
-export function buildSayNext(s: PanelState, now: number, pin: Product | undefined): SayNext[] {
-  const answered = answeredQuestions(s.done);
-  const qs: QuestionGroup[] = recentQuestions(s.messages, now, 6 * 60_000, answered);
-  const live = qs.filter((g) => now - g.lastAt < SAY_NEXT_TTL_MS);
-  const items: SayNext[] = live.slice(0, 3).map((g) => ({
-    id: g.id,
-    cues: { ...g.cues, productIds: productIdsFor(g.products, s.products) },
-    kind: 'answer',
-    title: g.sample.length > 70 ? g.sample.slice(0, 68) + '…' : g.sample,
-    meta: `${g.users.length} ${g.users.length === 1 ? 'viewer' : 'viewers'}${g.buyers ? ` · ${g.buyers} ${g.buyers === 1 ? 'buyer' : 'buyers'}` : ''}${g.products.length ? ' · No.' + g.products.join(', No.') : ''}`,
-    quotes: g.samples.slice(1, 3),
-    shownAt: g.lastAt,
-    expiresAt: g.lastAt + SAY_NEXT_TTL_MS,
-  }));
-  const holders = cartHoldersFor(pin?.index, s.messages, now);
-  const nudgeId = 'nudge:' + (pin?.id ?? '');
-  const nudgeDoneAt = s.done[nudgeId]?.at ?? 0;
+function matcherFor(s: PanelState) {
+  const catalog = buildCatalog(s.products, s.activity);
+  return { catalog, matcher: productMatcher(catalog) };
+}
+
+export function buildSayNext(s: PanelState, now: number, pin: Product | undefined, mood?: MoodReading): SayNext[] {
+  const reading = mood ?? chatMood(s.messages, now, matcherFor(s).matcher);
   let lastCartAt = 0;
   if (pin?.index != null) for (const m of s.messages) if (m.cartProductNos?.includes(pin.index)) lastCartAt = Math.max(lastCartAt, m.createdAt);
-  if (pin && holders >= 2 && now - nudgeDoneAt > 3 * 60_000 && now - lastCartAt < SAY_NEXT_TTL_MS) {
-    const nudge: SayNext = {
-      id: nudgeId,
-      cues: { productIds: [pin.id], keywords: ['carrito', 'cart', 'pagar', 'checkout'], userNames: [] },
-      kind: 'nudge',
-      title: `${holders} viewers have the pinned product in their cart`,
-      meta: pin?.flashSale?.endsInSec != null ? `Flash sale ends in ${mmss(pin.flashSale.endsInSec)}, push checkout now` : 'Remind them to check out',
-      quotes: [],
-      shownAt: lastCartAt,
-      expiresAt: lastCartAt + SAY_NEXT_TTL_MS,
-    };
-    items.splice(Math.min(2, items.length), 0, nudge);
-  }
-  return items.slice(0, 3);
+  const list = moodSuggestions(reading, {
+    now,
+    done: s.done,
+    pinnedNo: pin?.index,
+    cartHolders: pin?.index != null ? { count: cartHoldersFor(pin.index, s.messages, now), lastAt: lastCartAt, flashEndsInSec: pin.flashSale?.endsInSec } : undefined,
+  });
+  return list.map((x) => ({
+    id: x.id,
+    cues: { productIds: x.productNo != null ? s.products.filter((p) => p.index === x.productNo).map((p) => p.id) : [], keywords: [], userNames: [] },
+    kind: x.mood === 'sales' ? 'nudge' : 'mood',
+    mood: x.mood,
+    title: x.title,
+    meta: x.meta,
+    quotes: x.example ? [x.example] : [],
+    shownAt: x.shownAt,
+    expiresAt: x.expiresAt,
+  }));
 }
 
 export function useDerived(s: PanelState, now: number) {
@@ -65,20 +60,18 @@ export function useDerived(s: PanelState, now: number) {
     // Live countdown between product refreshes.
     if (pin?.flashSale?.endsAt) pin.flashSale.endsInSec = Math.max(0, Math.round((pin.flashSale.endsAt - now) / 1000));
     const alerts = basicAlerts(s.stats, s.statsHistory, s.products, now);
-    const sayNext = buildSayNext(s, now, pin);
-    return { pin, alerts, sayNext };
+    const { catalog, matcher } = matcherFor(s);
+    const mood = chatMood(s.messages, now, matcher);
+    const sayNext = buildSayNext(s, now, pin, mood);
+    const requests = viewerRequests(s.activity, now, s.done, s.messages, catalog);
+    return { pin, alerts, sayNext, mood, requests };
   }, [s, Math.floor(now / 1000)]);
 }
 
-
-/** Buyer call-outs follow the same 15s rule as Say next. */
+/** Buyer call-outs follow the same 15s rule as suggestions. */
 export function liveCallouts(s: PanelState, now: number, limit = 6) {
   return buyerCallouts(s.messages, now, undefined, 20)
     .filter((c) => now - c.at < SAY_NEXT_TTL_MS)
     .slice(0, limit)
     .map((c) => ({ ...c, expiresAt: c.at + SAY_NEXT_TTL_MS }));
-}
-
-export function liveRequests(s: PanelState, now: number) {
-  return productRequests(s.activity, now, s.done);
 }

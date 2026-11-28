@@ -5,7 +5,8 @@ import { statChange } from '../core/insights/basic';
 import { CommentLog } from '../ui/CommentLog';
 import { useWorker } from '../ui/useWorker';
 import { useNow } from '../ui/useNow';
-import { SAY_NEXT_TTL_MS, liveCallouts, liveRequests, useDerived } from '../ui/sell';
+import { SAY_NEXT_TTL_MS, liveCallouts, useDerived } from '../ui/sell';
+import { MoodBar } from '../ui/MoodBar';
 import { Requests } from '../ui/Requests';
 import { compact, mmss, money, pct } from '../ui/format';
 
@@ -37,11 +38,11 @@ export function App() {
           <div className="q">Open the full dashboard as</div>
           <button onClick={() => open('host')}>
             <b>Host</b>
-            <span>Big type for the person on camera: what to say next and the pinned product.</span>
+            <span>Big type for the person on camera: what viewers ask for, the suggestion and the pinned product.</span>
           </button>
           <button onClick={() => open('producer')}>
             <b>Operator</b>
-            <span>Everything for the person running the LIVE: KPIs, demand, Say next with Done, buyers to call out, purchases.</span>
+            <span>Everything for the person running the LIVE: KPIs, requests, mood and suggestions with Done, buyers to call out, comments.</span>
           </button>
         </div>
       )}
@@ -72,12 +73,11 @@ export function App() {
 }
 
 function Sell({ s, now, onDone }: { s: PanelState; now: number; onDone: (id: string) => void }) {
-  const { pin, alerts, sayNext } = useDerived(s, now);
+  const { pin, alerts, sayNext, mood, requests } = useDerived(s, now);
   const st = s.stats;
   const vChange = statChange(s.statsHistory, 'viewers', 3 * 60_000, now);
   const tick = Math.floor(now / 5000);
   const callouts = liveCallouts(s, now, 3);
-  const requests = liveRequests(s, now);
 
   return (
     <main>
@@ -101,19 +101,20 @@ function Sell({ s, now, onDone }: { s: PanelState; now: number; onDone: (id: str
       )}
 
       <section className="requests-card">
-        <h2>Product requests · Ask to show</h2>
+        <h2>Requests from chat</h2>
         <Requests items={requests} now={now} onDone={onDone} max={3} />
       </section>
 
       <section className="say-next">
-        <h2>Say next</h2>
-        {sayNext.length === 0 && <div className="muted">Nothing to answer right now. Keep selling the pinned product.</div>}
+        <h2>Suggestions · from chat mood</h2>
+        <MoodBar r={mood} compact />
+        {sayNext.length === 0 && <div className="muted">Nothing to change. Keep selling the pinned product.</div>}
         {sayNext.map((it, i) => (
-          <div key={it.id} className={'item ' + it.kind}>
+          <div key={it.id} className={'item ' + it.kind + ' mood-' + it.mood}>
             <i className="ttl" style={{ width: `${Math.max(0, Math.min(1, (it.expiresAt - now) / SAY_NEXT_TTL_MS)) * 100}%` }} />
             <span className="n">{i + 1}</span>
             <div className="body">
-              <div className="t">{it.kind === 'answer' ? `“${it.title}”` : it.title}</div>
+              <div className="t">{it.title}</div>
               <div className="m">{it.meta}</div>
             </div>
             <button className="done" onClick={() => onDone(it.id)} title="Mark done on every screen">
