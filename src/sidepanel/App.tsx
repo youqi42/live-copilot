@@ -1,166 +1,166 @@
-import { useState } from 'react';
-import type { ChatMessage, HealthCheck, LiveStats, Product } from '../adapters/types';
-import type { PanelState } from '../shared/protocol';
+import { useMemo, useState } from 'react';
+import type { HealthCheck, Product } from '../adapters/types';
+import type { DashboardView, PanelState } from '../shared/protocol';
+import { buyerCallouts, statChange } from '../core/insights/basic';
 import { useWorker } from '../ui/useWorker';
+import { useNow } from '../ui/useNow';
+import { useDerived } from '../ui/sell';
+import { compact, mmss, money, pct } from '../ui/format';
 
-type Tab = 'chat' | 'products' | 'health' | 'host';
-
-const BADGE_LABEL: Record<string, string> = { in_cart: 'In cart', regular: 'Regular', bought_this_live: 'Customer' };
-
+/** Compact sell-first panel. LIVE Manager already shows raw chat and products, so this shows only what to act on. */
 export function App() {
   const { state, send, exportSession } = useWorker();
-  const [tab, setTab] = useState<Tab>('chat');
+  const now = useNow(1000);
+  const [popout, setPopout] = useState(false);
+  const [diag, setDiag] = useState(false);
   if (!state) return <div className="empty">Connecting…</div>;
-  const broken = state.health.checks.filter((c) => !c.ok && c.name !== 'mute-context');
+  const live = state.connected && state.lastTickAt != null && now - state.lastTickAt < 5000;
+  const open = (view: DashboardView) => {
+    send({ kind: 'open-dashboard', view });
+    setPopout(false);
+  };
 
   return (
     <div className="app">
       <header>
         <div className="brand">
-          LIVE Copilot <span className="ver">step 2 · read-only</span>
+          LIVE Copilot <span className={'dot ' + (live ? 'on' : 'off')} title={live ? 'Reading LIVE Manager' : 'Open LIVE Manager during a LIVE'} />
         </div>
-        <span className={'dot ' + (state.connected && !isStale(state) ? 'on' : 'off')} title={state.url ?? ''} />
+        <button className="popout" onClick={() => setPopout((v) => !v)} aria-expanded={popout} title="Open the full dashboard in its own window">
+          ⧉ Open dashboard
+        </button>
       </header>
-      {broken.length > 0 && (
-        <div className="banner" role="alert">
-          {broken.slice(0, 2).map((c) => (
-            <div key={c.name}>
-              <b>{c.name}</b>: {c.detail}
-            </div>
-          ))}
+      {popout && (
+        <div className="popout-menu" role="dialog" aria-label="Which view?">
+          <div className="q">Open the full dashboard as</div>
+          <button onClick={() => open('host')}>
+            <b>Host</b>
+            <span>Big type for the person on camera: what to say next and the pinned product.</span>
+          </button>
+          <button onClick={() => open('producer')}>
+            <b>Operator</b>
+            <span>Everything for the person running the LIVE: KPIs, demand, Say next with Done, buyers to call out, purchases.</span>
+          </button>
         </div>
       )}
-      <div className="open-dash">
-        <button onClick={() => send({ kind: 'open-dashboard', view: 'producer' })}>Open producer screen</button>
-        <button onClick={() => send({ kind: 'open-dashboard', view: 'host' })}>Open host screen</button>
+      {!live && <div className="banner">Not reading a LIVE. Open LIVE Manager during a LIVE (reload the tab once after installing or updating).</div>}
+      <Sell s={state} now={now} onDone={(id) => send({ kind: 'mark-done', id, record: { at: Date.now(), by: 'producer' } })} />
+      <footer>
+        <button className="link" onClick={() => setDiag((v) => !v)}>
+          {diag ? 'Hide diagnostics' : 'Diagnostics'}
+        </button>
+      </footer>
+      {diag && (
+        <Health
+          state={state}
+          onExport={async () => {
+            const json = await exportSession();
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+            a.download = `live-session-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
+            a.click();
+          }}
+          onWipe={() => {
+            if (confirm('Delete all chat and stats stored for this session?')) send({ kind: 'wipe-session' });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Sell({ s, now, onDone }: { s: PanelState; now: number; onDone: (id: string) => void }) {
+  const { pin, alerts, sayNext } = useDerived(s, now);
+  const st = s.stats;
+  const vChange = statChange(s.statsHistory, 'viewers', 3 * 60_000, now);
+  const tick = Math.floor(now / 5000);
+  const callouts = useMemo(() => buyerCallouts(s.messages, now, undefined, 3), [s.messages, tick]);
+
+  return (
+    <main>
+      <div className="kpis">
+        <Kpi l="GMV" v={money(st?.gmv)} />
+        <Kpi l="Sold" v={compact(st?.itemsSold)} />
+        <Kpi l="Viewers" v={compact(st?.viewers)} d={vChange} />
+        <Kpi l="TTR" v={pct(st?.tapThroughRate)} />
       </div>
-      <StatsBar stats={state.stats} />
-      <nav>
-        {(['chat', 'products', 'health', 'host'] as Tab[]).map((t) => (
-          <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
-            {t === 'chat' ? `Chat (${state.messageCount})` : t === 'products' ? `Products (${state.products.length})` : t === 'health' ? 'Health' : 'Host'}
-          </button>
-        ))}
-      </nav>
-      <main>
-        {tab === 'chat' && <ChatFeed messages={state.messages} />}
-        {tab === 'products' && <Products products={state.products} />}
-        {tab === 'health' && (
-          <Health
-            state={state}
-            onExport={async () => {
-              const json = await exportSession();
-              const a = document.createElement('a');
-              a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-              a.download = `live-session-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
-              a.click();
-            }}
-            onWipe={() => {
-              if (confirm('Delete all chat and stats stored for this session?')) send({ kind: 'wipe-session' });
-            }}
-          />
-        )}
-        {tab === 'host' && <div className="empty">Host module (teleprompter) comes later. Pinned product context will show here.</div>}
-      </main>
-    </div>
-  );
-}
 
-function isStale(s: PanelState) {
-  return !s.lastTickAt || Date.now() - s.lastTickAt > 5000;
-}
+      <Pinned pin={pin} />
 
-function fmtMoney(n?: number) {
-  return n == null ? '–' : '$' + n.toLocaleString(undefined, { maximumFractionDigits: 0 });
-}
-function fmtNum(n?: number) {
-  return n == null ? '–' : n.toLocaleString();
-}
+      {alerts.length > 0 && (
+        <ul className="alerts">
+          {alerts.slice(0, 2).map((a) => (
+            <li key={a.id} className={a.level}>
+              {a.text}
+            </li>
+          ))}
+        </ul>
+      )}
 
-function StatsBar({ stats }: { stats: LiveStats | null }) {
-  if (!stats) return <div className="stats muted">No stats yet</div>;
-  return (
-    <div className="stats">
-      <Stat label="GMV" value={fmtMoney(stats.gmv)} />
-      <Stat label="Sold" value={fmtNum(stats.itemsSold)} />
-      <Stat label="Viewers" value={fmtNum(stats.viewers)} />
-      <Stat label="Clicks" value={fmtNum(stats.productClicks)} />
-      <Stat label="TTR" value={stats.tapThroughRate == null ? '–' : (stats.tapThroughRate * 100).toFixed(1) + '%'} />
-      {stats.platformSuggestion && <div className="suggestion">TikTok: {stats.platformSuggestion}</div>}
-    </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="stat">
-      <div className="v">{value}</div>
-      <div className="l">{label}</div>
-    </div>
-  );
-}
-
-function ChatFeed({ messages }: { messages: ChatMessage[] }) {
-  const [showPresets, setShowPresets] = useState(false);
-  const shown = messages.filter((m) => showPresets || !m.isPreset).slice(-150).reverse();
-  const presetCount = messages.filter((m) => m.isPreset).length;
-  return (
-    <div>
-      <label className="toggle">
-        <input type="checkbox" checked={showPresets} onChange={(e) => setShowPresets(e.target.checked)} /> Show preset comments ({presetCount} hidden)
-      </label>
-      {shown.length === 0 && <div className="empty">No chat yet. Open LIVE Manager during a LIVE.</div>}
-      <ul className="feed">
-        {shown.map((m) => (
-          <li key={m.id} className={(m.isHost ? 'host ' : '') + (m.isPreset ? 'preset' : '')}>
-            <span className="time">{new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
-            <span className="nick">{m.nickname}</span>
-            {m.isHost && <span className="tag host">Host</span>}
-            {m.badges.map((b) => (
-              <span key={b} className={'tag ' + b}>
-                {b === 'in_cart' && m.cartProductNos?.length
-                  ? `Cart: ${m.cartProductNos.map((n) => 'No.' + n).join(', ')}${m.cartMoreCount ? ` +${m.cartMoreCount}` : ''}`
-                  : b === 'regular' && m.purchaseCount
-                    ? `Bought ${m.purchaseCount}x`
-                    : BADGE_LABEL[b]}
-              </span>
-            ))}
-            <div className="text">{m.text}</div>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function Products({ products }: { products: Product[] }) {
-  if (!products.length) return <div className="empty">No products found yet.</div>;
-  return (
-    <ul className="products">
-      {products.map((p) => (
-        <li key={p.id} className={p.pinned ? 'pinned' : ''}>
-          <div className="title">
-            {p.index != null && <b>{p.index}. </b>}
-            {p.title}
-            {p.pinned && <span className="tag host">Pinned</span>}
+      <section className="say-next">
+        <h2>Say next</h2>
+        {sayNext.length === 0 && <div className="muted">No open questions. Keep selling the pinned product.</div>}
+        {sayNext.map((it, i) => (
+          <div key={it.id} className={'item ' + it.kind}>
+            <span className="n">{i + 1}</span>
+            <div className="body">
+              <div className="t">{it.kind === 'answer' ? `“${it.title}”` : it.title}</div>
+              <div className="m">{it.meta}</div>
+            </div>
+            <button className="done" onClick={() => onDone(it.id)} title="Mark done on every screen">
+              Done
+            </button>
           </div>
-          <div className="meta">
-            {p.price && <span>{p.price}</span>}
-            {p.stock != null && <span className={p.lowStock ? 'warn' : ''}>{p.lowStock ? 'Low stock' : 'Stock'}: {p.stock}</span>}
-            {p.flashSale && (
-              <span>
-                Flash sale {p.flashSale.round ? `R${p.flashSale.round} ` : ''}
-                {p.flashSale.status}
-                {p.flashSale.endsInSec != null ? ` (${Math.floor(p.flashSale.endsInSec / 60)}:${String(p.flashSale.endsInSec % 60).padStart(2, '0')})` : ''}
+        ))}
+      </section>
+
+      <section>
+        <h2>Call out buyers</h2>
+        {callouts.length === 0 && <div className="muted">No buyer comments in the last 6 min</div>}
+        <ul className="list">
+          {callouts.map((c) => (
+            <li key={c.id}>
+              <b>{c.nickname}</b>
+              <span className="muted">
+                {c.cartProductNos?.length ? ` · cart No.${c.cartProductNos.slice(0, 3).join(', ')}` : c.isCustomer ? ' · customer' : ''}
+                {c.purchaseCount ? ` · bought ${c.purchaseCount}x` : ''}
               </span>
-            )}
-            {p.clicks != null && <span>Clicks {p.clicks}</span>}
-            {p.addedToCart != null && <span>Cart {p.addedToCart}</span>}
-            {p.sold != null && <span>Sold {p.sold}</span>}
-          </div>
-        </li>
-      ))}
-    </ul>
+              <div className="sub">{c.text}</div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+    </main>
+  );
+}
+
+function Kpi({ l, v, d }: { l: string; v: string; d?: number | null }) {
+  return (
+    <div className="kpi">
+      <div className="v">
+        {v}
+        {d != null && Math.abs(d) >= 0.01 && <span className={'delta ' + (d > 0 ? 'up' : 'down')}>{d > 0 ? '▲' : '▼'}{Math.round(Math.abs(d) * 100)}%</span>}
+      </div>
+      <div className="l">{l}</div>
+    </div>
+  );
+}
+
+function Pinned({ pin }: { pin?: Product }) {
+  if (!pin) return <div className="pinned muted">No pinned product</div>;
+  const fs = pin.flashSale;
+  return (
+    <div className="pinned">
+      <div className="label">Pinned{pin.index != null ? ` · No.${pin.index}` : ''}</div>
+      <div className="title">{pin.title}</div>
+      <div className="row">
+        {pin.price && <b>{pin.price}</b>}
+        {fs?.status === 'running' && fs.endsInSec != null && <span className={'timer ' + (fs.endsInSec < 60 ? 'urgent' : '')}>Flash ends {mmss(fs.endsInSec)}</span>}
+        {fs?.status === 'ended' && <span className="timer urgent">Flash sale ended</span>}
+        {fs?.quantityTotal ? <span className={pin.lowStock ? 'warn' : 'muted'}>{fs.quantityLeft}/{fs.quantityTotal} left</span> : null}
+      </div>
+    </div>
   );
 }
 
@@ -175,24 +175,9 @@ function Health({ state, onExport, onWipe }: { state: PanelState; onExport: () =
           </li>
         ))}
       </ul>
-      <p className="muted">
-        History in page: {state.historySize} · Stored: {state.messageCount} · Re-attached: {state.reattachCount}
-        {state.lastReattach ? ` (last ${state.lastReattach})` : ''}
+      <p className="muted small">
+        Chat stored: {state.messageCount} · Products: {state.products.length} · Re-attached: {state.reattachCount}
       </p>
-      <details>
-        <summary>streamer_desktop endpoints seen ({state.context.endpoints.length})</summary>
-        <ul className="endpoints">
-          {state.context.endpoints.map((e) => (
-            <li key={e.method + e.path}>
-              <code>
-                {e.method} {e.path}
-              </code>{' '}
-              ×{e.count}
-              {e.bodyKeys.length ? <span className="muted"> body: {e.bodyKeys.join(', ')}</span> : null}
-            </li>
-          ))}
-        </ul>
-      </details>
       <div className="actions">
         <button onClick={onExport}>Export session JSON</button>
         <button className="danger" onClick={onWipe}>

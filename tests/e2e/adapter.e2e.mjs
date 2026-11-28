@@ -52,18 +52,23 @@ const waitFor = async (pred, ms = 8000) => {
     if (await pred()) return;
     await panel.waitForTimeout(200);
   }
-  throw new Error('timed out; panel shows:\n' + (await text()).slice(0, 800));
+  { const t = await text(); throw new Error('timed out; ' + ((t.match(/Chat stored[^\n]*/) || [''])[0]) + '\n' + t.slice(0, 300)); }
 };
 
 console.log('adapter e2e (mock LIVE Manager)');
+const diag = async (on) => {
+  const shown = (await text()).includes('Hide diagnostics');
+  if (shown !== on) await panel.getByRole('button', { name: on ? 'Diagnostics' : 'Hide diagnostics' }).click();
+};
 await step('reads full history from the fiber, not just visible rows', async () => {
-  await waitFor(async () => (await text()).includes('Chat (10)'));
+  await diag(true);
+  await waitFor(async () => (await text()).includes('Chat stored: 10'));
 });
-await step('hides preset comments by default and badges buyers', async () => {
+await step('side panel is sell-first: no chat replay, presets hidden, buyers called out', async () => {
   const t = await text();
   assert.ok(!t.includes('¡Las mejores ofertas'), 'preset shown');
-  assert.ok(t.includes('Customer') && t.includes('Cart: No.9, No.1 +2') && t.includes('Bought 4x'), 'buyer badges missing');
-  assert.ok(t.includes('Host'), 'host tag missing');
+  assert.ok(/say next/i.test(t) && /call out buyers/i.test(t), 'sell sections missing');
+  assert.ok(t.includes('cart No.9, 1'), 'cart call-out missing: ' + t.slice(0, 900));
 });
 await step('reads stats and suggestion by label', async () => {
   await waitFor(async () => (await text()).includes('$1,235'));
@@ -78,32 +83,45 @@ await step('picks up new messages live', async () => {
 await step('re-attaches after a layout change with no lost or duplicated messages', async () => {
   await page.evaluate(() => window.mock.relayout());
   await page.evaluate(() => window.mock.addMessage('u556', 'Otra', 'despues del cambio', []));
-  await waitFor(async () => (await text()).includes('despues del cambio'));
-  assert.ok((await text()).includes('Chat (12)'), 'count should be 12 after relayout');
+  await waitFor(async () => (await text()).includes('Chat stored: 12'));
 });
 await step('re-attaches after a full page reload', async () => {
+  // The mock re-seeds its history with new ids on reload, so only check that new messages keep arriving.
+  const count = async () => Number(((await text()).match(/Chat stored: (\d+)/) || [])[1] ?? 0);
   await page.reload();
+  await waitFor(async () => (await count()) > 12);
+  const before = await count();
   await page.evaluate(() => window.mock.addMessage('u557', 'Tras', 'tras recargar', []));
-  await waitFor(async () => (await text()).includes('tras recargar'));
+  await waitFor(async () => (await count()) === before + 1);
 });
 await step('reads purchases and cart events with product numbers', async () => {
-  await panel.getByRole('button', { name: 'Health' }).click();
   await waitFor(async () => (await text()).includes('purchases-reader') && (await text()).includes('cart-views-reader'));
   const t = await text();
   assert.ok(/purchases-reader\s*\n?\s*2 events/.test(t), t.slice(0, 900));
   assert.ok(/cart-views-reader\s*\n?\s*2 events/.test(t), t.slice(0, 900));
-  await panel.getByRole('button', { name: /Chat/ }).click();
 });
-await step('reads products (pinned, low stock, flash sale)', async () => {
-  await panel.getByRole('button', { name: /Products/ }).click();
+await step('reads products (pinned, flash sale, from app state)', async () => {
   await waitFor(async () => (await text()).includes('Gomitas'));
   const t = await text();
-  assert.ok(t.includes('Pinned'), 'pinned missing: ' + t.slice(0, 400));
-  assert.ok(t.includes('Colágeno en Polvo'), 'product from app state (not rendered as a card) missing');
-  assert.ok(t.includes('Clicks 3700') || t.includes('Clicks 3,700'), 'card stats missing: ' + t.slice(0, 600));
+  assert.ok(/Pinned · No\.\d+/i.test(t), 'pinned missing: ' + t.slice(0, 400));
+  assert.ok(/Products: [3-9]/.test(t), 'products from app state missing: ' + t.slice(0, 900));
+});
+await step('pop-out asks Operator or Host', async () => {
+  await panel.getByRole('button', { name: /Open dashboard/ }).click();
+  const t = await text();
+  assert.ok(t.includes('Operator') && t.includes('Host'), 'choices missing');
+  if (process.env.SHOT_DIR) {
+    await diag(false);
+    await panel.setViewportSize({ width: 400, height: 1000 });
+    await panel.screenshot({ path: process.env.SHOT_DIR + '/sidepanel-popout.png' });
+    await panel.getByRole('button', { name: /Open dashboard/ }).click();
+    await panel.screenshot({ path: process.env.SHOT_DIR + '/sidepanel.png' });
+    await panel.getByRole('button', { name: /Open dashboard/ }).click();
+    await diag(true);
+  }
+  await panel.getByRole('button', { name: /Open dashboard/ }).click();
 });
 await step('captures room context passively and reports health', async () => {
-  await panel.getByRole('button', { name: 'Health' }).click();
   await waitFor(async () => (await text()).includes('room_id, app_id and ec_streamer_key captured'));
   const t = await text();
   assert.ok(t.includes('chat-reader') && t.includes('messages in history'), t.slice(0, 600));
