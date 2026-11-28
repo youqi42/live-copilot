@@ -7,6 +7,7 @@ import { basicAlerts, buyerCallouts, cartHoldersFor, pinnedProduct } from '../co
 import { buildCatalog, productMatcher, viewerRequests } from '../core/insights/requests';
 import { chatMood, type Mood, type MoodReading } from '../core/insights/sentiment';
 import { moodSuggestions, SUGGESTION_TTL_MS } from '../core/insights/suggestions';
+import { makeLabeler, type Labeler } from '../core/products/label';
 
 /** One suggestion card. Driven by chat mood (core/insights/suggestions.ts). */
 export interface SayNext {
@@ -28,7 +29,7 @@ export const SAY_NEXT_TTL_MS = SUGGESTION_TTL_MS;
 
 function matcherFor(s: PanelState) {
   const catalog = buildCatalog(s.products, s.activity);
-  return { catalog, matcher: productMatcher(catalog) };
+  return { catalog, matcher: productMatcher(catalog), label: makeLabeler(catalog) };
 }
 
 /** Claude's suggestions follow the same 15s rule, counted from the run that produced them. */
@@ -54,14 +55,16 @@ function aiSayNext(s: PanelState, now: number): SayNext[] {
     .filter((x) => ins.at > (s.done[x.id]?.at ?? 0));
 }
 
-export function buildSayNext(s: PanelState, now: number, pin: Product | undefined, mood?: MoodReading): SayNext[] {
-  const reading = mood ?? chatMood(s.messages, now, matcherFor(s).matcher, undefined, s.ai?.tags);
+export function buildSayNext(s: PanelState, now: number, pin: Product | undefined, mood?: MoodReading, label?: Labeler): SayNext[] {
+  const m4 = matcherFor(s);
+  const reading = mood ?? chatMood(s.messages, now, m4.matcher, undefined, s.ai?.tags);
   let lastCartAt = 0;
   if (pin?.index != null) for (const m of s.messages) if (m.cartProductNos?.includes(pin.index)) lastCartAt = Math.max(lastCartAt, m.createdAt);
   const list = moodSuggestions(reading, {
     now,
     done: s.done,
     pinnedNo: pin?.index,
+    label: label ?? m4.label,
     cartHolders: pin?.index != null ? { count: cartHoldersFor(pin.index, s.messages, now), lastAt: lastCartAt, flashEndsInSec: pin.flashSale?.endsInSec } : undefined,
   });
   const rules = list.map((x): SayNext => ({
@@ -87,11 +90,11 @@ export function useDerived(s: PanelState, now: number) {
     // Live countdown between product refreshes.
     if (pin?.flashSale?.endsAt) pin.flashSale.endsInSec = Math.max(0, Math.round((pin.flashSale.endsAt - now) / 1000));
     const alerts = basicAlerts(s.stats, s.statsHistory, s.products, now);
-    const { catalog, matcher } = matcherFor(s);
+    const { catalog, matcher, label } = matcherFor(s);
     const mood = chatMood(s.messages, now, matcher, undefined, s.ai?.tags);
-    const sayNext = buildSayNext(s, now, pin, mood);
+    const sayNext = buildSayNext(s, now, pin, mood, label);
     const requests = viewerRequests(s.activity, now, s.done, s.messages, catalog, undefined, s.ai?.tags);
-    return { pin, alerts, sayNext, mood, requests };
+    return { pin, alerts, sayNext, mood, requests, label };
   }, [s, Math.floor(now / 1000)]);
 }
 
@@ -101,4 +104,11 @@ export function liveCallouts(s: PanelState, now: number, limit = 6) {
     .filter((c) => now - c.at < SAY_NEXT_TTL_MS)
     .slice(0, limit)
     .map((c) => ({ ...c, expiresAt: c.at + SAY_NEXT_TTL_MS }));
+}
+
+/** "cart #9, Té Detox Limón +1" for call-outs and comment tags. */
+export function cartLabel(nos: number[] | undefined, label: Labeler, more = 0): string {
+  if (!nos?.length) return '';
+  const extra = nos.length - 1 + more;
+  return `${label(nos[0]!)}${extra > 0 ? ` +${extra}` : ''}`;
 }

@@ -3,6 +3,7 @@
 
 import type { ActivityEvent, ChatMessage, LiveStats, Product } from '../../adapters/types';
 import type { Cues, ItemId } from '../shared';
+import { makeLabeler } from '../products/label';
 
 export const MIN = 60_000;
 
@@ -219,9 +220,13 @@ export function basicAlerts(stats: LiveStats | null, history: StatsSample[], pro
   const newest = gmvSamples.at(-1);
   if (oldest && newest && newest.at - oldest.at >= 3.5 * MIN && newest.gmv === oldest.gmv) out.push({ id: 'gmv-flat', level: 'warning', text: 'Sales stalled: GMV flat for 4 min' });
   const pin = pinnedProduct(products);
-  if (pin?.flashSale?.status === 'ended') out.push({ id: 'flash-ended', level: 'critical', text: `Flash sale ended on pinned ${pin.index != null ? 'No.' + pin.index : 'product'}` });
-  else if (pin?.lowStock && pin.stock != null) out.push({ id: 'low-stock', level: 'warning', text: `Pinned product low: ${pin.stock} left` });
-  if (stats?.platformSuggestion) out.push({ id: 'tiktok-suggestion', level: 'info', text: `TikTok: ${stats.platformSuggestion}` });
+  if (pin?.flashSale?.status === 'ended') out.push({ id: 'flash-ended', level: 'critical', text: `Flash sale ended on pinned ${pinLabel(pin, products)}` });
+  else if (pin?.lowStock && pin.stock != null) out.push({ id: 'low-stock', level: 'warning', text: `Pinned ${pinLabel(pin, products)} low: ${pin.stock} left` });
+  if (stats?.platformSuggestion) {
+    const L = makeLabeler(products.filter((p) => p.index != null).map((p) => ({ no: p.index!, title: p.title })));
+    const text = stats.platformSuggestion.replace(/\bNo\.?\s*(\d{1,3})\b/gi, (_m, n: string) => L(Number(n)));
+    out.push({ id: 'tiktok-suggestion', level: 'info', text: `TikTok: ${text}` });
+  }
   return out;
 }
 
@@ -240,4 +245,9 @@ export function answeredQuestions(done: Record<ItemId, { at: number }>): Map<str
   const m = new Map<string, number>();
   for (const [id, r] of Object.entries(done)) if (id.startsWith('q:')) m.set(id.slice(2), r.at);
   return m;
+}
+
+function pinLabel(pin: Product, products: Product[]): string {
+  const L = makeLabeler(products.filter((p) => p.index != null).map((p) => ({ no: p.index!, title: p.title })));
+  return pin.index != null ? L(pin.index, pin.title) : L.nameOf(null, pin.title) ?? 'product';
 }

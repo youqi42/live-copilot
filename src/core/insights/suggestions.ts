@@ -4,6 +4,7 @@
 import type { ItemId } from '../shared';
 import type { Mood, MoodDriver, MoodReading } from './sentiment';
 import type { RequestType } from './requests';
+import type { Labeler } from '../products/label';
 
 export const SUGGESTION_TTL_MS = 15_000;
 
@@ -29,7 +30,7 @@ const TOPIC: Partial<Record<RequestType, string>> = {
 };
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
-const about = (d: MoodDriver) => [d.productNo != null ? `No.${d.productNo}` : '', d.topic && TOPIC[d.topic] ? TOPIC[d.topic] : ''].filter(Boolean).join(', ');
+const about = (d: MoodDriver, L: (no: number) => string) => [d.productNo != null ? L(d.productNo) : '', d.topic && TOPIC[d.topic] ? TOPIC[d.topic] : ''].filter(Boolean).join(', ');
 
 export interface SuggestionContext {
   now: number;
@@ -37,10 +38,13 @@ export interface SuggestionContext {
   pinnedNo?: number;
   /** Viewers with the pinned product in their cart, and when the latest one commented. */
   cartHolders?: { count: number; lastAt: number; flashEndsInSec?: number };
+  /** "#37, Name" labels; defaults to "#37". */
+  label?: Labeler | ((no: number) => string);
 }
 
 export function moodSuggestions(r: MoodReading, ctx: SuggestionContext): Suggestion[] {
   const out: Suggestion[] = [];
+  const L = (no: number) => (ctx.label ? ctx.label(no) : `#${no}`);
   const add = (mood: Suggestion['mood'], d: Pick<MoodDriver, 'lastAt' | 'example' | 'productNo' | 'topic'>, title: string, meta: string) => {
     const id = `mood:${mood}:${d.topic ?? ''}:${d.productNo ?? ''}`;
     if (ctx.now - d.lastAt >= SUGGESTION_TTL_MS || d.lastAt <= (ctx.done[id]?.at ?? 0)) return;
@@ -60,31 +64,31 @@ export function moodSuggestions(r: MoodReading, ctx: SuggestionContext): Suggest
         : d.topic === 'shipping'
           ? 'Viewers are worried about shipping. Say when orders ship and arrive'
           : d.topic === 'restock'
-            ? `Viewers are upset ${d.productNo != null ? `No.${d.productNo}` : 'items'} sold out. Say when it's back, or offer the closest product`
+            ? `Viewers are upset ${d.productNo != null ? L(d.productNo) : 'items'} sold out. Say when it's back, or offer the closest product`
             : 'Some frustration in chat. Acknowledge it and answer it on air';
-    add('frustrated', d, title, `${c.frustrated} frustrated (${pct(r.share.frustrated)})${about(d) ? ' · about ' + about(d) : ''}`);
+    add('frustrated', d, title, `${c.frustrated} frustrated (${pct(r.share.frustrated)})${about(d, L) ? ' · about ' + about(d, L) : ''}`);
   }
 
   if (dr.confused && c.confused >= 2) {
     const d = dr.confused;
     const title =
       d.topic === 'howto' || (d.productNo != null && !d.topic)
-        ? `Viewers are confused about ${d.productNo != null ? `No.${d.productNo}` : 'how to use it'}. Demo it on camera`
+        ? `Viewers are confused about ${d.productNo != null ? L(d.productNo) : 'how to use it'}. Demo it on camera`
         : d.topic === 'price'
           ? 'Viewers are unsure about the price. Restate the price, the discount and how long it lasts'
           : 'Chat is confused. Pause and explain the current product simply';
-    add('confused', d, title, `${c.confused} confused (${pct(r.share.confused)})${about(d) ? ' · about ' + about(d) : ''}`);
+    add('confused', d, title, `${c.confused} confused (${pct(r.share.confused)})${about(d, L) ? ' · about ' + about(d, L) : ''}`);
   }
 
   if (dr.excited && (c.excited >= 3 || (c.excited >= 2 && r.share.excited >= 0.4))) {
     const d = dr.excited;
     const no = d.productNo ?? ctx.pinnedNo;
-    add('excited', d, `Excitement is peaking${no != null ? ` on No.${no}` : ''}. Push urgency now: time left, stock left, "add to cart"`, `${c.excited} excited (${pct(r.share.excited)})`);
+    add('excited', d, `Excitement is peaking${no != null ? ` on ${L(no)}` : ''}. Push urgency now: time left, stock left, "add to cart"`, `${c.excited} excited (${pct(r.share.excited)})`);
   }
 
   const h = ctx.cartHolders;
   if (h && h.count >= 2 && ctx.pinnedNo != null)
-    add('sales', { lastAt: h.lastAt, example: '', productNo: ctx.pinnedNo, topic: undefined }, `${h.count} viewers have the pinned product in their cart. Remind them to check out`, h.flashEndsInSec != null ? `Flash sale ends in ${Math.floor(h.flashEndsInSec / 60)}:${String(h.flashEndsInSec % 60).padStart(2, '0')}` : 'Cart holders from chat badges');
+    add('sales', { lastAt: h.lastAt, example: '', productNo: ctx.pinnedNo, topic: undefined }, `${h.count} viewers have ${L(ctx.pinnedNo)} in their cart. Remind them to check out`, h.flashEndsInSec != null ? `Flash sale ends in ${Math.floor(h.flashEndsInSec / 60)}:${String(h.flashEndsInSec % 60).padStart(2, '0')}` : 'Cart holders from chat badges');
 
   if (r.prevScore != null && r.prevScore - r.score >= 0.35 && r.total >= 5) {
     const d = Object.values(dr).sort((a, b) => b.lastAt - a.lastAt)[0];

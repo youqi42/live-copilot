@@ -5,11 +5,13 @@ import { ago } from './format';
 import { moodOf } from '../core/insights/sentiment';
 import type { TagMap } from '../core/ai/types';
 import { REQUEST_LABELS } from '../core/insights/requests';
+import type { Labeler } from '../core/products/label';
+import { cartLabel } from './sell';
 
 const REASON: Record<RepeatReason, string> = { giveaway: 'many viewers', preset: 'preset', spam: 'same viewer', emoji: 'emoji' };
 
 /** Live comment log: real comments in the main list, repeated ones (giveaway entries, presets, spam) grouped above it. */
-export function CommentLog({ messages, now, max = 60, chips = 4, tags }: { messages: ChatMessage[]; now: number; max?: number; chips?: number; tags?: TagMap }) {
+export function CommentLog({ messages, now, max = 60, chips = 4, label, tags }: { messages: ChatMessage[]; now: number; max?: number; chips?: number; label?: Labeler; tags?: TagMap }) {
   const [showAll, setShowAll] = useState(false);
   const split = useMemo(() => splitComments(messages, now), [messages, Math.floor(now / 2000)]);
   const groups = showAll ? split.repeated : split.repeated.slice(0, chips);
@@ -43,7 +45,7 @@ export function CommentLog({ messages, now, max = 60, chips = 4, tags }: { messa
             <span className="when">{ago(m.createdAt, now)}</span>
             <i className={'dot m-' + moodOf(m, tags)} title={`${moodOf(m, tags)}${tags?.[m.id] ? ' (model)' : ' (keywords)'}`} />
             <b className="who">{m.nickname}</b>
-            {m.cartProductNos?.length ? <span className="tag cart">cart No.{m.cartProductNos.slice(0, 3).join(', ')}</span> : m.badges.includes('bought_this_live') ? <span className="tag cust">customer</span> : m.purchaseCount ? <span className="tag reg">bought {m.purchaseCount}x</span> : null}
+            {m.cartProductNos?.length ? <span className="tag cart" title={m.cartProductNos.map((n) => (label ? label(n) : '#' + n)).join('\n')}>cart {label ? cartLabel(m.cartProductNos, label, m.cartMoreCount) : '#' + m.cartProductNos.join(', #')}</span> : m.badges.includes('bought_this_live') ? <span className="tag cust">customer</span> : m.purchaseCount ? <span className="tag reg">bought {m.purchaseCount}x</span> : null}
             <span className="msg">{m.text}</span>
             {tags?.[m.id] && tags[m.id]!.intent !== 'none' && <span className="tag intent">{REQUEST_LABELS[tags[m.id]!.intent as keyof typeof REQUEST_LABELS]}</span>}
           </li>

@@ -40,9 +40,9 @@ describe('5-minute summary', () => {
     expect(r.requests[0]).toMatchObject({ productNo: 9, viewers: 2 });
     expect(r.requests.some((q) => q.label === "Can't buy / coupon")).toBe(true);
     expect(r.readOnAir[0]).toMatchObject({ buyer: true });
-    expect(r.flags).toEqual(expect.arrayContaining(["2 viewers can't buy or the coupon fails", 'Viewers down 12%', 'Pinned No.9 low stock: 4 left']));
+    expect(r.flags).toEqual(expect.arrayContaining(["2 viewers can't buy or the coupon fails", 'Viewers down 12%', 'Pinned #9, Gomitas de Colágeno Fresa low stock: 4 left']));
     expect(r.bullets).toHaveLength(3);
-    expect(r.bullets[1]).toMatch(/^Most asked: No\.9/);
+    expect(r.bullets[1]).toMatch(/^Most asked: #9, Gomitas de Colágeno Fresa/);
   });
   it('formats text for Slack, Lark or WhatsApp', () => {
     expect(summaryText(r)).toMatch(/^\*LIVE summary \d\d:\d\d–\d\d:\d\d\*\n• Sales \+\$60 GMV, 3 orders/);

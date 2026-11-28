@@ -84,7 +84,7 @@ export function SummaryCard({ state, now, send }: SlotProps) {
               <ul>
                 {r.requests.map((q, i) => (
                   <li key={i}>
-                    <b>{q.productNo != null ? `No.${q.productNo}` : q.label}</b> {q.productNo != null ? <span className="muted">{q.label.toLowerCase()}</span> : null} · {q.viewers}
+                    <b>{q.productNo != null ? (q.title ?? `#${q.productNo}`) : q.label}</b> {q.productNo != null ? <span className="muted">{q.label.toLowerCase()}</span> : null} · {q.viewers}
                     {q.sample ? <span className="muted"> · “{q.sample}”</span> : null}
                   </li>
                 ))}

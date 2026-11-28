@@ -1,6 +1,7 @@
 import { chatMood, classifyMood } from '../../src/core/insights/sentiment';
 import { moodSuggestions } from '../../src/core/insights/suggestions';
 import { productMatcher } from '../../src/core/insights/requests';
+import { makeLabeler } from '../../src/core/products/label';
 import type { ChatMessage } from '../../src/adapters/types';
 
 const NOW = 1_795_846_700_000;
@@ -49,7 +50,7 @@ describe('chatMood', () => {
 });
 
 describe('moodSuggestions', () => {
-  const ctx = { now: NOW, done: {}, pinnedNo: 9 };
+  const ctx = { now: NOW, done: {}, pinnedNo: 9, label: makeLabeler([{ no: 9, title: 'Gomitas de Colágeno Fresa' }]) };
   it('turns checkout frustration into an explain-the-coupon suggestion that lasts 15s', () => {
     const r = chatMood([msg('no me deja comprar', 4_000), msg('el cupon no sirve', 3_000)], NOW, matcher);
     const [s] = moodSuggestions(r, ctx);
@@ -59,7 +60,7 @@ describe('moodSuggestions', () => {
   });
   it('pushes urgency on the product people are excited about', () => {
     const r = chatMood([msg('quiero las gomitas 😍'), msg('ya compré las gomitas!!!'), msg('las gomitas 🔥🔥', 1_000)], NOW, matcher);
-    expect(moodSuggestions(r, ctx).map((s) => s.title)[0]).toMatch(/Excitement is peaking on No\.9/);
+    expect(moodSuggestions(r, ctx).map((s) => s.title)[0]).toMatch(/Excitement is peaking on #9, Gomitas de Colágeno Fresa/);
   });
   it('Done hides a suggestion until a new triggering comment', () => {
     const r = chatMood([msg('no me deja comprar', 4_000), msg('el cupon no sirve', 3_000)], NOW, matcher);

@@ -4,7 +4,7 @@ import type { Product } from '../adapters/types';
 import type { Cues, ItemId } from '../core/shared';
 import { slotsFor, type SlotArea } from './slots';
 import './modules';
-import { SAY_NEXT_TTL_MS, liveCallouts, useDerived } from '../ui/sell';
+import { SAY_NEXT_TTL_MS, cartLabel, liveCallouts, useDerived } from '../ui/sell';
 import { MoodBar } from '../ui/MoodBar';
 import { Requests } from '../ui/Requests';
 import { CommentLog } from '../ui/CommentLog';
@@ -75,7 +75,7 @@ function PinnedCard({ pin, big }: { pin?: Product; big?: boolean }) {
   const fs = pin.flashSale;
   return (
     <div className={'card pinned ' + (big ? 'big' : '')}>
-      <div className="label">Pinned{pin.index != null ? ` · No.${pin.index}` : ''}</div>
+      <div className="label">Pinned{pin.index != null ? ` · #${pin.index}` : ''}</div>
       <div className="title">{pin.title}</div>
       <div className="row">
         {pin.price && <span className="price">{pin.price}</span>}
@@ -108,7 +108,7 @@ function AlertList({ alerts, max = 4 }: { alerts: Alert[]; max?: number }) {
 }
 
 function HostView({ s, now, onSwitch }: { s: PanelState; now: number; onSwitch: () => void }) {
-  const { pin, alerts, sayNext, mood, requests } = useDerived(s, now);
+  const { pin, alerts, sayNext, mood, requests, label } = useDerived(s, now);
   const top = alerts.find((a) => a.level !== 'info');
   return (
     <div className="dash host">
@@ -147,7 +147,7 @@ function HostView({ s, now, onSwitch }: { s: PanelState; now: number; onSwitch: 
 }
 
 function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: number; onSwitch: () => void; onDone: (id: ItemId) => void; send: (m: PanelToWorker) => void }) {
-  const { pin, alerts, sayNext, mood, requests } = useDerived(s, now);
+  const { pin, alerts, sayNext, mood, requests, label } = useDerived(s, now);
   const st = s.stats;
   const vChange = statChange(s.statsHistory, 'viewers', 3 * 60_000, now);
   const demand = useMemo(() => demandByProduct(s.activity, now).slice(0, 4), [s.activity, Math.floor(now / 5000)]);
@@ -183,7 +183,7 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
             <tbody>
               {demand.map((d) => (
                 <tr key={d.productNo} className={pin?.index === d.productNo ? 'is-pinned' : ''}>
-                  <td className="no">No.{d.productNo}</td>
+                  <td className="no">#{d.productNo}</td>
                   <td className="name">{titleOf(d.productNo, d.title)}</td>
                   <td className="num" title="views">{d.views}</td>
                   <td className="num" title="added to cart">{d.carts}</td>
@@ -197,7 +197,7 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
         </div>
         <div className="card grow comments">
           <h2>Comments</h2>
-          <CommentLog messages={s.messages} now={now} tags={s.ai?.tags} chips={5} />
+          <CommentLog label={label} messages={s.messages} now={now} tags={s.ai?.tags} chips={5} />
         </div>
         <Slots view="producer" area="left" s={s} now={now} send={send} />
       </section>
@@ -244,7 +244,7 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
                 <div className="who">
                   {c.nickname}
                   <span className="muted small">
-                    {c.cartProductNos?.length ? ` · cart No.${c.cartProductNos.slice(0, 3).join(', ')}` : c.isCustomer ? ' · customer' : ''}
+                    {c.cartProductNos?.length ? ` · cart ${cartLabel(c.cartProductNos, label)}` : c.isCustomer ? ' · customer' : ''}
                     {c.purchaseCount ? ` · bought ${c.purchaseCount}x` : ''}
                   </span>
                 </div>
@@ -259,7 +259,7 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
           <ul className="buys">
             {buys.map((b) => (
               <li key={b.id}>
-                <b>{b.nickname}</b> got No.{b.productNo}
+                <b>{b.nickname}</b> got {b.productNo != null ? label(b.productNo, b.productTitle) : 'an item'}
                 {b.amount ? ` for ${money(b.amount, 2)}` : ''} <span className="muted small">{ago(b.createdAt, now)}</span>
               </li>
             ))}

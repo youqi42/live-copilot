@@ -200,3 +200,4 @@ button { font: inherit; cursor: pointer; }
 .summary-body h3 { margin: 0.8vh 0 0.2vh; font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .summary-body .flags li { color: var(--warn); }
 .callouts-card { max-height: 27vh; overflow: hidden; }
+.log .tag.cart { display: inline-block; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }

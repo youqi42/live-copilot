@@ -8,6 +8,7 @@ import { looksLikeQuestion, pinnedProduct, questionKey } from '../insights/basic
 import { splitComments } from '../insights/comments';
 import { buildCatalog, productMatcher, REQUEST_LABELS, viewerRequests, type ViewerRequest } from '../insights/requests';
 import { chatMood, classifyMood, type Mood } from '../insights/sentiment';
+import { makeLabeler } from '../products/label';
 
 export const SUMMARY_INTERVAL_MS = 5 * 60_000;
 
@@ -59,7 +60,6 @@ function moodWord(r: ReturnType<typeof chatMood>): string {
   return 'mixed';
 }
 
-const reqLabel = (r: ViewerRequest) => (r.productNo != null ? `No.${r.productNo}${r.title ? ' ' + r.title : ''}` : REQUEST_LABELS[r.type]);
 
 export function buildSummary(input: SummaryInput, from: number, to: number): SummaryReport {
   const win = to - from;
@@ -87,12 +87,14 @@ export function buildSummary(input: SummaryInput, from: number, to: number): Sum
   // Requests, mood, questions
   const catalog = buildCatalog(input.products, input.activity);
   const matcher = productMatcher(catalog);
+  const L = makeLabeler(catalog);
+  const reqLabel = (r: ViewerRequest) => (r.productNo != null ? L(r.productNo, r.title) : REQUEST_LABELS[r.type]);
   const reqs = viewerRequests(acts, to, {}, msgs, catalog, win).slice(0, 5);
   const mood = chatMood(msgs, to, matcher, win);
   const word = moodWord(mood);
   const worst = (['hostile', 'frustrated', 'confused', 'excited'] as Mood[]).find((m) => mood.drivers[m] && mood.counts[m] >= 2);
   const drv = worst ? mood.drivers[worst] : undefined;
-  const driver = drv ? `${worst}${drv.topic ? ' about ' + (REQUEST_LABELS[drv.topic] ?? drv.topic).toLowerCase() : ''}${drv.productNo != null ? ' (No.' + drv.productNo + ')' : ''}` : undefined;
+  const driver = drv ? `${worst}${drv.topic ? ' about ' + (REQUEST_LABELS[drv.topic] ?? drv.topic).toLowerCase() : ''}${drv.productNo != null ? ' (' + L(drv.productNo) + ')' : ''}` : undefined;
 
   const real = splitComments(msgs, to, { windowMs: win, realLimit: 1000 }).real;
   const qGroups = new Map<string, { text: string; users: Set<string> }>();
@@ -118,13 +120,13 @@ export function buildSummary(input: SummaryInput, from: number, to: number): Sum
   if (viewersChange != null && viewersChange <= -0.1) flags.push(`Viewers down ${Math.round(-viewersChange * 100)}%`);
   if (gmvDelta === 0 && inWin.length >= 3) flags.push('No sales in the last 5 min');
   const pin = pinnedProduct(input.products);
-  if (pin?.lowStock && pin.stock != null) flags.push(`Pinned No.${pin.index ?? '?'} low stock: ${pin.stock} left`);
+  if (pin?.lowStock && pin.stock != null) flags.push(`Pinned ${pin.index != null ? L(pin.index, pin.title) : L.nameOf(null, pin.title)} low stock: ${pin.stock} left`);
   const ship = reqs.find((r) => r.type === 'shipping');
   if (ship && ship.chatAsks >= 3) flags.push(`${ship.chatAsks} viewers asking about shipping`);
   if (input.stats?.platformSuggestion) flags.push(`TikTok: ${input.stats.platformSuggestion}`);
 
   const bullets = [
-    `Sales ${gmvDelta != null ? signed(gmvDelta, money) : '–'} GMV, ${orders.length} orders${topProducts[0] ? `, best No.${topProducts[0].no} (${topProducts[0].orders})` : ''}. Viewers ${endS?.viewers ?? '–'}${viewersChange != null ? ` (${signed(Math.round(viewersChange * 100), (x) => x + '%')})` : ''}.`,
+    `Sales ${gmvDelta != null ? signed(gmvDelta, money) : '–'} GMV, ${orders.length} orders${topProducts[0] ? `, best ${L(topProducts[0].no, topProducts[0].title)} (${topProducts[0].orders})` : ''}. Viewers ${endS?.viewers ?? '–'}${viewersChange != null ? ` (${signed(Math.round(viewersChange * 100), (x) => x + '%')})` : ''}.`,
     reqs[0] ? `Most asked: ${reqLabel(reqs[0])} (${reqs[0].asks} ${reqs[0].asks === 1 ? 'viewer' : 'viewers'})${reqs[1] ? `, then ${reqLabel(reqs[1])}` : ''}.` : 'No clear requests from chat.',
     `Chat is ${word}${driver ? `, mostly ${driver}` : ''}.${flags[0] ? ' Watch: ' + flags[0] + '.' : ''}`,
   ];
@@ -136,7 +138,7 @@ export function buildSummary(input: SummaryInput, from: number, to: number): Sum
     bullets,
     bulletsBy: 'template',
     sales: { gmv: endS?.gmv, gmvDelta, itemsDelta, orders: orders.length, viewers: endS?.viewers, viewersPeak, viewersChange, topProducts },
-    requests: reqs.map((r) => ({ label: r.productNo != null ? REQUEST_LABELS[r.type] : REQUEST_LABELS[r.type], productNo: r.productNo, title: r.title, viewers: r.asks, sample: r.samples[0] })),
+    requests: reqs.map((r) => ({ label: REQUEST_LABELS[r.type], productNo: r.productNo, title: r.productNo != null ? L(r.productNo, r.title) : r.title, viewers: r.asks, sample: r.samples[0] })),
     mood: { word, score: mood.score, share: mood.share, driver, total: mood.total },
     questions,
     readOnAir,
@@ -152,7 +154,7 @@ export function buildSummary(input: SummaryInput, from: number, to: number): Sum
 export function summaryText(r: SummaryReport): string {
   const lines = [`*LIVE summary ${hhmm(r.from)}–${hhmm(r.to)}*`, ...r.bullets.map((b) => '• ' + b)];
   if (r.flags.length) lines.push('', '*Flags*', ...r.flags.map((f) => '• ' + f));
-  if (r.requests.length) lines.push('', '*Requests*', ...r.requests.map((q) => `• ${q.productNo != null ? `No.${q.productNo} ${q.title ?? ''}`.trim() + ` (${q.label.toLowerCase()})` : q.label}: ${q.viewers}${q.sample ? ` – “${q.sample}”` : ''}`));
+  if (r.requests.length) lines.push('', '*Requests*', ...r.requests.map((q) => `• ${q.productNo != null ? `${q.title ?? '#' + q.productNo} (${q.label.toLowerCase()})` : q.label}: ${q.viewers}${q.sample ? ` – “${q.sample}”` : ''}`));
   if (r.questions.length) lines.push('', '*Buyer questions*', ...r.questions.map((q) => `• “${q.text}” (${q.viewers})`));
   if (r.readOnAir.length) lines.push('', '*Read on air*', ...r.readOnAir.map((c) => `• ${c.nickname}: “${c.text}”`));
   lines.push('', `*Moderation* ${r.moderation.enabled ? `${r.moderation.muted.length} muted${r.moderation.muted.length ? ': ' + r.moderation.muted.map((m) => m.nickname).join(', ') : ''}` : 'read-only (no mutes)'}`);
