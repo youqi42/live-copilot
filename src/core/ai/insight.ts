@@ -60,7 +60,7 @@ export function insightInput(messages: ChatMessage[], products: Product[], stats
 }
 
 export function insightPrompt(input: InsightInput): string {
-  const lines = input.comments.map((c) => `[${c.id}] +${c.t}s ${c.who}${c.buyer ? ' (buyer)' : ''}${c.mood ? ` {${c.mood}/${c.intent}}` : ''}: ${c.text}`);
+  const lines = input.comments.map((c, i) => `[m${i + 1}] +${c.t}s ${c.who}${c.buyer ? ' (buyer)' : ''}${c.mood ? ` {${c.mood}/${c.intent}}` : ''}: ${c.text}`);
   const prods = input.products.map((p) => `No.${p.no} ${p.title}${p.price ? ` · ${p.price}` : ''}${p.stock != null ? ` · stock ${p.stock}` : ''}${p.pinned ? ' · PINNED' : ''}`);
   return [
     `Chat from the last ${input.windowSec} seconds of the LIVE (${input.comments.length} real comments). Tags in {} come from a small on-device model and can be wrong.`,
@@ -87,7 +87,10 @@ export function parseInsight(raw: unknown, meta: { provider: string; latencyMs: 
     if (start >= 0 && end > start) obj = JSON.parse(s.slice(start, end + 1));
   }
   if (!obj) throw new Error('no JSON in model reply');
+  // The prompt labels comments m1..mN; map those back to message ids (raw ids are accepted too).
+  const byLabel = new Map(input(meta).comments.map((c, i) => [`m${i + 1}`, c.id]));
   const ids = new Set(input(meta).comments.map((c) => c.id));
+  const toId = (x: string) => byLabel.get(x.replace(/^\[|\]$/g, '')) ?? x;
   const nos = new Set(input(meta).products.map((p) => p.no));
   const okNo = (n: unknown) => (typeof n === 'number' && Number.isInteger(n) && (nos.size === 0 || nos.has(n)) ? n : undefined);
   const moods = new Set<string>([...MOODS, 'sales']);
@@ -112,7 +115,7 @@ export function parseInsight(raw: unknown, meta: { provider: string; latencyMs: 
       .map((x: { productNo?: unknown; why?: unknown }) => ({ productNo: okNo(x?.productNo), why: String(x?.why ?? '').slice(0, 120) }))
       .filter((x): x is { productNo: number; why: string } => x.productNo != null)
       .slice(0, 5),
-    answerIds: (Array.isArray(obj.answerIds) ? obj.answerIds : []).map(String).filter((id) => ids.has(id)).slice(0, 5),
+    answerIds: (Array.isArray(obj.answerIds) ? obj.answerIds : []).map((x) => toId(String(x))).filter((id) => ids.has(id)).slice(0, 5),
     latencyMs: meta.latencyMs,
     comments: meta.input.comments.length,
   };

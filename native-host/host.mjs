@@ -14,7 +14,7 @@ import { readFileSync, mkdirSync, appendFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const HOME = join(homedir(), '.live-copilot');
 const WORK = join(HOME, 'work'); // empty folder, so no project CLAUDE.md or settings get picked up
 const LOG = join(HOME, 'helper.log');
@@ -50,11 +50,13 @@ function claudeVersion() {
 /** Runs `claude -p` once: no tools, no session saved, structured JSON out. The prompt goes in on stdin. */
 function runClaude({ system, prompt, schema, model }) {
   return new Promise((resolve, reject) => {
-    const args = ['-p', '--output-format', 'json', '--tools', '', '--no-session-persistence', '--strict-mcp-config', '--system-prompt', system];
+    // Lean run: no tools, MCP servers, settings, plugins' slash commands or saved session. Thinking off:
+    // with it on, every call spent 5-6K tokens thinking and took 40-60 s; off, about 7 s with the same answers' shape.
+    const args = ['-p', '--output-format', 'json', '--tools', '', '--no-session-persistence', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--system-prompt', system];
     if (schema) args.push('--json-schema', JSON.stringify(schema));
     if (model && model !== 'default') args.push('--model', model);
     const t0 = Date.now();
-    const child = spawn(CLAUDE, args, { cwd: WORK, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: 'live-copilot' } });
+    const child = spawn(CLAUDE, args, { cwd: WORK, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: 'live-copilot', MAX_THINKING_TOKENS: '0' } });
     let out = '';
     let err = '';
     const timer = setTimeout(() => child.kill('SIGTERM'), 85_000);

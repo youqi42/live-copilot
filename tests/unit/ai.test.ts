@@ -69,7 +69,7 @@ describe('insight prompt and parser', () => {
     expect(insightPrompt(input)).toContain('No.9 Colágeno');
   });
   it('parses fenced JSON and drops unknown ids and product numbers', () => {
-    const raw = 'Here:\n```json\n{"moodWord":"Tense","moodScore":-3,"summary":"Coupon issues.","suggestions":[{"title":"Explain the coupon","why":"2 asks","mood":"frustrated","productNo":42},{"title":"Demo No.9","why":"how to take","mood":"confused","productNo":9}],"hotProducts":[{"productNo":9,"why":"how-to"},{"productNo":7,"why":"x"}],"answerIds":["b","zzz"]}\n```';
+    const raw = 'Here:\n```json\n{"moodWord":"Tense","moodScore":-3,"summary":"Coupon issues.","suggestions":[{"title":"Explain the coupon","why":"2 asks","mood":"frustrated","productNo":42},{"title":"Demo No.9","why":"how to take","mood":"confused","productNo":9}],"hotProducts":[{"productNo":9,"why":"how-to"},{"productNo":7,"why":"x"}],"answerIds":["m2","zzz"]}\n```';
     const r = parseInsight(raw, { provider: 't', latencyMs: 5, input });
     expect(r.moodScore).toBe(-1);
     expect(r.suggestions[0]?.productNo).toBeUndefined();

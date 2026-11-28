@@ -29,14 +29,17 @@ needs fast. Read the chat window you are given and answer with JSON only.
   in English, naming the product number when there is one ("Demo No.9 on camera: 4 viewers ask how to take it").
   Priorities: blocked buyers (checkout, coupon, link) > urgency while excitement peaks > answer the most-asked
   product question > restock or sold-out news > shipping > engagement (shout-outs, giveaway).
-  Never suggest arguing with hostile viewers; suggest keeping the pitch going instead.
+  Broken audio or video ("no se oye", "se traba") is urgent: tell the host to check it.
+  For scam or fake claims, suggest one calm line of proof (reviews, sales, ratings) and then keep selling;
+  never suggest arguing with hostile viewers.
 - why: the evidence in a few words (counts, quotes).
 - quote: one short real comment that shows it, copied exactly.
 - hotProducts: product numbers viewers want right now, with a few words on why.
-- answerIds: ids of up to 5 comments the host should answer on air (real questions from likely buyers first).
+- answerIds: labels (like "m3") of up to 5 comments the host should answer on air (real questions from likely buyers first).
 
-Only use product numbers that appear in the product list or in the comments. If a comment's product is
-ambiguous, leave productNo out. Do not invent facts about products, prices or shipping.
+Comment ids look like [m3]; they are not product numbers. Write products only as No.<number> from the
+product list or from what viewers wrote. Only use product numbers that appear in the product list or in the comments. If a comment's product is
+ambiguous, leave productNo out. Do not invent facts about products, prices, stock trends or shipping: only what the input shows.
 
 ## Output
 
