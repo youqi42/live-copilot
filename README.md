@@ -25,6 +25,25 @@ npm run build          # outputs dist/
 
 After pulling new code: `npm run build`, press the reload icon on the extension card, then refresh the LIVE Manager tab.
 
+## AI chat analysis
+
+Two layers, both behind interfaces in `src/core/ai/types.ts`, with the keyword rules as the fallback:
+
+1. **On-device tagger** (free, nothing leaves the browser). `Xenova/multilingual-e5-small` (int8, about 120 MB, downloaded once from Hugging Face and cached) runs in the shared offscreen document (`src/offscreen/`) and tags every comment with a mood and an intent by its nearest labeled examples (`src/core/ai/examples.ts`), plus a small keyword bonus. To fix a wrong tag, add the comment to the examples.
+2. **Claude summary and suggestions.** Every few seconds Claude reads the last minute of chat and returns a mood summary, up to 3 suggestions, hot products and comments to answer on air. The rubric is the `live-insights` skill (`native-host/skill/live-insights/SKILL.md`).
+
+Builds: `npm run build` is the **local** build (Claude Code on this Mac through a native messaging helper). `npm run build -- --flavor=commercial` swaps in the Anthropic API provider, which talks to a key-holding proxy that does not exist yet.
+
+### Install the local helper (macOS, once)
+
+Needs Node 18+ and the Claude Code CLI, signed in.
+
+```bash
+bash native-host/install.sh      # --uninstall to remove
+```
+
+It copies the helper to `~/.live-copilot/`, registers it with Chrome as `com.livecopilot.claude`, and installs the skill to `~/.claude/skills/live-insights/`. The local build has a fixed extension id (`jjmbnbdacgfpmgphnpkeoloohdkhomke`) so the helper knows who may call it. Then open the side panel, click **AI**, and turn on **Claude summary and suggestions**. Helper log: `~/.live-copilot/helper.log`.
+
 ## Tests
 
 ```bash

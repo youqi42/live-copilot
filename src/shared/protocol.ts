@@ -3,6 +3,7 @@ import type { SummaryReport } from '../core/reports/summary';
 // Typed messages between page (MAIN world) -> bridge (ISOLATED) -> service worker -> side panel.
 // The page half sends raw, serializable data. Normalizing happens in the worker.
 
+import type { AiSettings, AiState } from '../core/ai/types';
 import type { AdapterHealth, ChatMessage, LiveStats, Product, ActivityEvent } from '../adapters/types';
 
 export const PAGE_SOURCE = 'live-copilot/page';
@@ -133,6 +134,8 @@ export interface PanelState {
   statsHistory: { at: number; gmv?: number; viewers?: number; itemsSold?: number }[];
   /** Items marked done (Say next lines, question clusters, call-outs), by item id. Shared by every window. */
   done: Record<ItemId, DoneRecord>;
+  /** On-device tags, LLM insight and their status. Absent on old workers. */
+  ai?: AiState;
   /** 5-minute operator summaries, oldest first (kept for the session). */
   reports: SummaryReport[];
 }
@@ -146,6 +149,8 @@ export type PanelToWorker =
   | { kind: 'open-dashboard'; view: DashboardView }
   | { kind: 'mark-done'; id: ItemId; record: DoneRecord }
   | { kind: 'get-product-history' }
+  | { kind: 'ai-settings'; patch: Partial<AiSettings> }
+  | { kind: 'ai-check' }
   | { kind: 'make-summary' };
 
 export type WorkerToPanel =

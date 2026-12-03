@@ -128,7 +128,7 @@ function HostView({ s, now, onSwitch }: { s: PanelState; now: number; onSwitch: 
           <Requests items={requests} now={now} big max={2} />
         </section>
       )}
-      <MoodBar r={mood} compact />
+      <MoodBar r={mood} compact ai={s.ai} now={now} />
       <main className="say-next big">
         {sayNext.length === 0 && <div className="muted calm">Chat is fine. Keep selling the pinned product.</div>}
         {sayNext.map((it, i) => (
@@ -197,7 +197,7 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
         </div>
         <div className="card grow comments">
           <h2>Comments</h2>
-          <CommentLog label={label} messages={s.messages} now={now} chips={5} />
+          <CommentLog label={label} messages={s.messages} now={now} tags={s.ai?.tags} chips={5} />
         </div>
         <Slots view="producer" area="left" s={s} now={now} send={send} />
       </section>
@@ -208,7 +208,7 @@ function ProducerView({ s, now, onSwitch, onDone, send }: { s: PanelState; now: 
         </div>
         <div className="card say-next prod grow">
           <h2>Suggestions · from chat mood</h2>
-          <MoodBar r={mood} />
+          <MoodBar r={mood} ai={s.ai} now={now} />
           {sayNext.length === 0 && <div className="muted calm">Nothing to change. Keep selling the pinned product.</div>}
           {sayNext.map((it, i) => (
             <div key={it.id} className={'item ' + it.kind + ' mood-' + it.mood}>

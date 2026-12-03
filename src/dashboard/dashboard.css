@@ -184,6 +184,9 @@ button { font: inherit; cursor: pointer; }
 .say-next.prod.grow { flex: 1 1 auto; overflow-y: auto; }
 .alerts li { font-size: 0.9em; }
 
+.ai-summary { font-size: 18px; margin: 6px 0 8px; line-height: 1.35; }
+.ai-summary b { margin-right: 6px; }
+.tag.intent { opacity: 0.8; }
 /* Summary module */
 .summary { display: flex; flex-direction: column; overflow: hidden; }
 .summary-h { display: flex; justify-content: space-between; align-items: baseline; }
